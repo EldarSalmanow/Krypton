@@ -1,0 +1,21 @@
+syntax = "proto3";
+package krypton.api.v1;
+
+service AuthService {
+  rpc Register (AuthRequest) returns (AuthResponse);
+  rpc Login (AuthRequest) returns (AuthResponse);
+  rpc Logout (Empty) returns (Empty);
+}
+
+message AuthRequest {
+  string login = 1;
+  string password = 2;
+}
+
+message AuthResponse {
+  string access_token = 1;
+  string user_id = 2;
+  string login = 3;
+}
+
+message Empty {}

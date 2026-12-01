@@ -1,0 +1,36 @@
+syntax = "proto3";
+package krypton.api.v1;
+
+import "auth.proto";
+
+service ContactService {
+  rpc SendContactRequest (ContactTargetRequest) returns (Empty);
+  rpc RespondContactRequest (RespondRequest) returns (Empty);
+  rpc RemoveContact (ContactTargetRequest) returns (Empty);
+  rpc GetContactsSnapshot (Empty) returns (ContactsSnapshotResponse);
+}
+
+message ContactTargetRequest {
+  string target_login_or_id = 1;
+}
+
+message RespondRequest {
+  string request_id = 1;
+  bool accept = 2;
+}
+
+message ContactInfo {
+  string user_id = 1;
+  string login = 2;
+}
+
+message IncomingContactRequest {
+  string request_id = 1;
+  string from_user_id = 2;
+  string from_login = 3;
+}
+
+message ContactsSnapshotResponse {
+  repeated ContactInfo contacts = 1;
+  repeated IncomingContactRequest incoming_requests = 2;
+}
