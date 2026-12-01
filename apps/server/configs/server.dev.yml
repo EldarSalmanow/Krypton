@@ -1,0 +1,9 @@
+environment: development
+
+broker:
+  username: guest
+  password: guest
+
+database:
+  connection_string: "host=127.0.0.1 dbname=krypton user=postgres password=postgres connect_timeout=5"
+  pool_size: 4

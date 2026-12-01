@@ -1,0 +1,12 @@
+#ifndef KRYPTON_POSTGRES_SCHEMA_H
+#define KRYPTON_POSTGRES_SCHEMA_H
+
+
+namespace krypton::server::repositories {
+
+    inline constexpr auto POSTGRES_SCHEMA = R"sql(
+@POSTGRES_SCHEMA_SQL@)sql";
+
+} // namespace krypton::server::repositories
+
+#endif //KRYPTON_POSTGRES_SCHEMA_H
