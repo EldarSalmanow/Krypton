@@ -1,0 +1,104 @@
+#name: Krypton CI
+#
+#on:
+#  push:
+#    branches: [ "main" ]
+#  pull_request:
+#    branches: [ "main" ]
+#
+#env:
+#  BUILD_TYPE: Release
+#  CONAN_USER_HOME: ${{ github.workspace }}/.conan_cache
+#
+#jobs:
+#  # ==========================================================
+#  # JOB 1: Быстрая проверка кодстайла (Fail-Fast)
+#  # Не тратит время на установку Qt/gRPC. Падает за 30 сек, если код "кривой".
+#  # ==========================================================
+#  lint:
+#    name: Code Quality & Style
+#    runs-on: ubuntu-22.04
+#    steps:
+#      - name: Checkout code
+#        uses: actions/checkout@v4
+#
+#      - name: Run Clang-Format Style Check
+#        run: |
+#          sudo apt-get update && sudo apt-get install -y clang-format
+#          # Проверяем файлы без модификации, выдает ошибку при несоблюдении стиля
+#          find apps libs tests -iname '*.hpp' -o -iname '*.cpp' | xargs clang-format --dry-run --Werror
+#
+#  # ==========================================================
+#  # JOB 2: Основной цикл сборки и тестирования
+#  # ==========================================================
+#  build-and-test:
+#    name: Build & Test Engine
+#    needs: [lint] # Запустится только если линтер прошел успешно
+#    runs-on: ubuntu-22.04
+#
+#    steps:
+#      - name: Checkout code
+#        uses: actions/checkout@v4
+#
+#      # --------------------------------------------------------
+#      # ЭТАП 1: Кэширование и установка окружения (Install Phase)
+#      # --------------------------------------------------------
+#      - name: Set up Python for Conan
+#        uses: actions/setup-python@v5
+#        with:
+#          python-version: '3.11'
+#
+#      - name: Install Conan
+#        run: |
+#          pip install conan
+#          conan profile detect --force
+#
+#      # Кэшируем собранные пакеты Conan, чтобы не качать/собирать gRPC каждый раз!
+#      - name: Cache Conan Packages
+#        id: cache-conan
+#        uses: actions/cache@v4
+#        with:
+#          path: ~/.conan2/p
+#          key: conan-${{ runner.os }}-${{ hashFiles('conanfile.txt') }}
+#          restore-keys: |
+#            conan-${{ runner.os }}-
+#
+#      - name: Install Qt6
+#        uses: jurplel/install-qt-action@v3
+#        with:
+#          version: '6.5.3'
+#          host: 'linux'
+#          target: 'desktop'
+#          modules: 'qtdeclarative'
+#          # ВОТ ЭТА СТРОЧКА ВКЛЮЧАЕТ АВТОМАТИЧЕСКИЙ КЭШ ДЛЯ QT:
+#          cache: true
+#          cache-key-prefix: 'krypton-qt-cache'
+#
+#      - name: Resolve Dependencies (Conan Install)
+#        run: |
+#          conan install . --output-folder=build --build=missing \
+#            -s build_type=${{ env.BUILD_TYPE }} \
+#            -s compiler.cppstd=20
+#
+#      # --------------------------------------------------------
+#      # ЭТАП 2: Конфигурация (Configure Phase)
+#      # --------------------------------------------------------
+#      - name: Configure CMake
+#        run: |
+#          cmake -B build -S . \
+#            -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }} \
+#            -DCMAKE_TOOLCHAIN_FILE=build/conan_toolchain.cmake \
+#            -DCMAKE_PREFIX_PATH=${{ env.Qt6_DIR }}
+#
+#      # --------------------------------------------------------
+#      # ЭТАП 3: Компиляция (Build Phase)
+#      # --------------------------------------------------------
+#      - name: Build Targets
+#        run: cmake --build build --config ${{ env.BUILD_TYPE }} --parallel $(nproc)
+#
+#      # --------------------------------------------------------
+#      # ЭТАП 4: Тестирование (Test Phase)
+#      # --------------------------------------------------------
+#      - name: Execute Unit Tests
+#        working-directory: build
+#        run: ctest --output-on-failure -C ${{ env.BUILD_TYPE }}
