@@ -5,12 +5,21 @@
 #include <krypton/core/key_expander.h>
 #include <krypton/core/round_function.h>
 
+#include <memory>
+
 
 namespace krypton::core {
 
     class GeneralizedUnbalancedFeistelNetwork : public ISymmetricBlockCipher {
     public:
-        GeneralizedUnbalancedFeistelNetwork() = default;
+        static constexpr std::size_t BLOCK_BYTES = 8;
+        static constexpr std::size_t TARGET_BYTES = 2;
+
+    public:
+        GeneralizedUnbalancedFeistelNetwork(
+            std::unique_ptr<IKeyExpander> key_expander,
+            std::unique_ptr<IRoundFunction> round_function
+        );
 
     public:
         auto EncryptBlock(
@@ -34,13 +43,8 @@ namespace krypton::core {
         auto BlockSize() const -> std::size_t override;
 
     private:
-        auto ProcessBlock(
-            std::span<const std::uint8_t> input,
-            std::span<std::uint8_t> output,
-            bool is_encrypt
-        ) const -> void;
-
-    private:
+        std::unique_ptr<IKeyExpander> key_expander_;
+        std::unique_ptr<IRoundFunction> round_function_;
         std::vector<std::vector<std::uint8_t>> round_keys_;
     };
 
@@ -62,7 +66,7 @@ namespace krypton::core {
 
     class MacGuffinAlgorithm : public ISymmetricBlockCipher {
     public:
-        MacGuffinAlgorithm() = default;
+        MacGuffinAlgorithm();
 
     public:
         auto EncryptBlock(

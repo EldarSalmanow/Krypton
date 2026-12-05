@@ -1,6 +1,7 @@
 add_library(krypton_core STATIC
         src/core/cipher_mode.cpp
         src/core/feistel_network.cpp
+        src/core/hash.cpp
         src/core/mac_guffin_algorithm.cpp
         src/core/padding_mode.cpp
         src/core/rc6_algorithm.cpp

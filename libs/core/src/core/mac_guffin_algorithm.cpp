@@ -4,19 +4,22 @@
 #include <algorithm>
 #include <array>
 #include <stdexcept>
+#include <utility>
 
 
 namespace krypton::core {
-    namespace {
-        constexpr std::size_t WORD_BYTES = 2;
-        constexpr std::size_t BLOCK_BYTES = 4 * WORD_BYTES;
-        constexpr std::size_t ROUND_KEY_BYTES = 3 * WORD_BYTES;
-        constexpr std::size_t KEY_BYTES = 2 * BLOCK_BYTES;
-        constexpr std::size_t ROUNDS = 32;
 
-        using Block = std::array<std::uint8_t, BLOCK_BYTES>;
+    struct MacGuffinTraits {
+        using Word = std::uint16_t;
 
-        constexpr std::array<std::array<std::uint8_t, 64>, 8> S_BOX = {{
+        static constexpr std::size_t WORD_BYTES = sizeof(Word);
+        static constexpr std::size_t BLOCK_BYTES = GeneralizedUnbalancedFeistelNetwork::BLOCK_BYTES;
+        static constexpr std::size_t CONTROL_BYTES = BLOCK_BYTES - WORD_BYTES;
+        static constexpr std::size_t CONTROL_WORDS = CONTROL_BYTES / WORD_BYTES;
+        static constexpr std::size_t KEY_BYTES = 2 * BLOCK_BYTES;
+        static constexpr std::size_t ROUNDS = 32;
+
+        static constexpr std::array<std::array<std::uint8_t, 64>, 8> S_BOXES = {{
             {
                 2, 0, 0, 3, 3, 1, 1, 0, 0, 2, 3, 0, 3, 3, 2, 1,
                 1, 2, 2, 0, 0, 2, 2, 3, 1, 3, 3, 1, 0, 1, 1, 2,
@@ -68,7 +71,7 @@ namespace krypton::core {
         }};
 
         // Each row selects two bits from each of the three control words, LSB first.
-        constexpr std::array<std::array<std::uint8_t, 6>, 8> S_BOX_INPUT_BITS = {{
+        static constexpr std::array<std::array<std::uint8_t, 6>, 8> S_BOX_INPUT_BITS = {{
             { 2,  5,  6,  9, 11, 13},
             { 1,  4,  7, 10,  8, 14},
             { 3,  6,  8, 13,  0, 15},
@@ -78,100 +81,104 @@ namespace krypton::core {
             { 9, 15,  5, 11,  2,  7},
             {11, 13,  0,  4,  3,  9}
         }};
+    };
 
-        auto LoadWord(std::span<const std::uint8_t> input) -> std::uint16_t {
-            return static_cast<std::uint16_t>(input[0] | (input[1] << 8));
-        }
+    using MacGuffinBlock = std::array<std::uint8_t, GeneralizedUnbalancedFeistelNetwork::BLOCK_BYTES>;
 
-        auto ApplyRound(Block &block, std::span<const std::uint8_t> round_key) -> void {
-            auto bytes = std::span(block);
-            std::array<std::uint8_t, WORD_BYTES> result{};
-            MacGuffinRoundFunction{}.ProcessBlock(bytes.last<ROUND_KEY_BYTES>(), round_key, result);
-            Xor(bytes.first<WORD_BYTES>(), result);
-        }
-
-        auto EncryptWithRoundKeys(
-            Block &block,
-            const std::vector<std::vector<std::uint8_t>> &round_keys
-        ) -> void {
-            for (const auto &round_key : round_keys) {
-                ApplyRound(block, round_key);
-                std::rotate(block.begin(), block.begin() + WORD_BYTES, block.end());
-            }
-        }
-    } // namespace
+    GeneralizedUnbalancedFeistelNetwork::GeneralizedUnbalancedFeistelNetwork(
+        std::unique_ptr<IKeyExpander> key_expander,
+        std::unique_ptr<IRoundFunction> round_function
+    ) : key_expander_(std::move(key_expander)),
+        round_function_(std::move(round_function)) {}
 
     auto GeneralizedUnbalancedFeistelNetwork::EncryptBlock(
         std::span<const std::uint8_t> input,
         std::span<std::uint8_t> output
     ) const -> void {
-        ProcessBlock(input, output, true);
+        MacGuffinBlock block{};
+        std::copy_n(input.begin(), block.size(), block.begin());
+        auto bytes = std::span(block);
+        auto target = bytes.first<TARGET_BYTES>();
+        const auto control = bytes.subspan<TARGET_BYTES>();
+
+        for (const auto &round_key : round_keys_) {
+            std::array<std::uint8_t, TARGET_BYTES> result{};
+            round_function_->ProcessBlock(control, round_key, result);
+            Xor(target, result);
+            std::rotate(block.begin(), block.begin() + TARGET_BYTES, block.end());
+        }
+
+        std::copy(block.begin(), block.end(), output.begin());
     }
 
     auto GeneralizedUnbalancedFeistelNetwork::DecryptBlock(
         std::span<const std::uint8_t> input,
         std::span<std::uint8_t> output
     ) const -> void {
-        ProcessBlock(input, output, false);
+        MacGuffinBlock block{};
+        std::copy_n(input.begin(), block.size(), block.begin());
+        auto bytes = std::span(block);
+        auto target = bytes.first<TARGET_BYTES>();
+        const auto control = bytes.subspan<TARGET_BYTES>();
+
+        for (auto key = round_keys_.rbegin(); key != round_keys_.rend(); ++key) {
+            std::rotate(block.begin(), block.end() - TARGET_BYTES, block.end());
+            std::array<std::uint8_t, TARGET_BYTES> result{};
+            round_function_->ProcessBlock(control, *key, result);
+            Xor(target, result);
+        }
+
+        std::copy(block.begin(), block.end(), output.begin());
     }
 
     auto GeneralizedUnbalancedFeistelNetwork::SetEncryptionKey(
         std::span<const std::uint8_t> key
     ) -> void {
-        round_keys_ = MacGuffinKeyExpander{}.ExpandKey(key);
+        round_keys_ = key_expander_->ExpandKey(key);
     }
 
     auto GeneralizedUnbalancedFeistelNetwork::SetDecryptionKey(
         std::span<const std::uint8_t> key
     ) -> void {
-        SetEncryptionKey(key);
+        round_keys_ = key_expander_->ExpandKey(key);
     }
 
     auto GeneralizedUnbalancedFeistelNetwork::BlockSize() const -> std::size_t {
         return BLOCK_BYTES;
     }
 
-    auto GeneralizedUnbalancedFeistelNetwork::ProcessBlock(
-        std::span<const std::uint8_t> input,
-        std::span<std::uint8_t> output,
-        bool is_encrypt
-    ) const -> void {
-        if (input.size() != BLOCK_BYTES || output.size() != BLOCK_BYTES) {
-            throw std::invalid_argument("[ERROR] MacGuffin requires 8-byte blocks!");
-        }
-        if (round_keys_.empty()) {
-            throw std::runtime_error("[ERROR] Key is not set!");
-        }
-
-        Block block{};
-        std::copy(input.begin(), input.end(), block.begin());
-        if (is_encrypt) {
-            EncryptWithRoundKeys(block, round_keys_);
-        } else {
-            for (auto key = round_keys_.rbegin(); key != round_keys_.rend(); ++key) {
-                std::rotate(block.begin(), block.end() - WORD_BYTES, block.end());
-                ApplyRound(block, *key);
-            }
-        }
-        std::copy(block.begin(), block.end(), output.begin());
-    }
-
     auto MacGuffinKeyExpander::ExpandKey(
         std::span<const std::uint8_t> base_key
     ) const -> std::vector<std::vector<std::uint8_t>> {
-        if (base_key.size() != KEY_BYTES) {
+        if (base_key.size() != MacGuffinTraits::KEY_BYTES) {
             throw std::invalid_argument("[ERROR] MacGuffin requires a 16-byte key!");
         }
 
-        std::vector<std::vector<std::uint8_t>> round_keys(ROUNDS, std::vector<std::uint8_t>(ROUND_KEY_BYTES));
-        for (std::size_t offset = 0; offset < base_key.size(); offset += BLOCK_BYTES) {
-            Block block{};
-            std::copy_n(base_key.begin() + offset, BLOCK_BYTES, block.begin());
+        constexpr auto block_bytes = MacGuffinTraits::BLOCK_BYTES;
+        constexpr auto target_bytes = MacGuffinTraits::WORD_BYTES;
+        constexpr auto subkey_bytes = MacGuffinTraits::CONTROL_BYTES;
+        const std::array key_halves{base_key.first<block_bytes>(), base_key.last<block_bytes>()};
+        const MacGuffinRoundFunction round_function;
+        std::vector<std::vector<std::uint8_t>> round_keys(
+            MacGuffinTraits::ROUNDS, std::vector<std::uint8_t>(subkey_bytes)
+        );
 
-            // Carry the encrypted half forward and update the schedule after each encryption.
-            for (auto &round_key : round_keys) {
-                EncryptWithRoundKeys(block, round_keys);
-                Xor(round_key, std::span(block).first<ROUND_KEY_BYTES>());
+        for (const auto half : key_halves) {
+            MacGuffinBlock block{};
+            std::copy(half.begin(), half.end(), block.begin());
+            auto bytes = std::span(block);
+            auto target = bytes.first<target_bytes>();
+            const auto control = bytes.subspan<target_bytes>();
+
+            // Each encryption uses the schedule updated by the previous step.
+            for (auto &subkey : round_keys) {
+                for (const auto &round_key : round_keys) {
+                    std::array<std::uint8_t, target_bytes> result{};
+                    round_function.ProcessBlock(control, round_key, result);
+                    Xor(target, result);
+                    std::rotate(block.begin(), block.begin() + target_bytes, block.end());
+                }
+                Xor(subkey, bytes.first<subkey_bytes>());
             }
         }
         return round_keys;
@@ -182,30 +189,33 @@ namespace krypton::core {
         std::span<const std::uint8_t> round_key,
         std::span<std::uint8_t> output_block
     ) const -> void {
-        if (input_block.size() != ROUND_KEY_BYTES || round_key.size() != ROUND_KEY_BYTES
-            || output_block.size() != WORD_BYTES) {
-            throw std::invalid_argument("[ERROR] MacGuffin round requires a 6-byte input and key and a 2-byte output!");
-        }
-
-        std::array<std::uint16_t, 3> control{};
+        using Word = MacGuffinTraits::Word;
+        auto control = LoadLittleEndianWords<Word, MacGuffinTraits::CONTROL_WORDS>(input_block);
+        const auto key_words = LoadLittleEndianWords<Word, MacGuffinTraits::CONTROL_WORDS>(round_key);
         for (std::size_t i = 0; i < control.size(); ++i) {
-            const auto offset = i * WORD_BYTES;
-            control[i] = LoadWord(input_block.subspan(offset)) ^ LoadWord(round_key.subspan(offset));
+            control[i] ^= key_words[i];
         }
 
-        std::uint16_t result = 0;
-        for (std::size_t box = 0; box < S_BOX.size(); ++box) {
-            const auto &input_bits = S_BOX_INPUT_BITS[box];
+        Word result = 0;
+        for (std::size_t box = 0; box < MacGuffinTraits::S_BOXES.size(); ++box) {
+            const auto &positions = MacGuffinTraits::S_BOX_INPUT_BITS[box];
             std::size_t index = 0;
-            for (std::size_t bit = 0; bit < input_bits.size(); ++bit) {
-                index |= ((control[bit / 2] >> input_bits[bit]) & 1u) << bit;
+            for (std::size_t bit = 0; bit < positions.size(); ++bit) {
+                const auto word = control[bit / 2];
+                const auto value = (word >> positions[bit]) & 1u;
+                index |= value << bit;
             }
-            result |= static_cast<std::uint16_t>(S_BOX[box][index] << (2 * box));
+            result |= static_cast<Word>(MacGuffinTraits::S_BOXES[box][index] << (2 * box));
         }
 
-        output_block[0] = static_cast<std::uint8_t>(result);
-        output_block[1] = static_cast<std::uint8_t>(result >> 8);
+        StoreLittleEndian(result, output_block);
     }
+
+    MacGuffinAlgorithm::MacGuffinAlgorithm()
+        : network_(
+            std::make_unique<MacGuffinKeyExpander>(),
+            std::make_unique<MacGuffinRoundFunction>()
+        ) {}
 
     auto MacGuffinAlgorithm::EncryptBlock(
         std::span<const std::uint8_t> input,
@@ -221,11 +231,15 @@ namespace krypton::core {
         network_.DecryptBlock(input, output);
     }
 
-    auto MacGuffinAlgorithm::SetEncryptionKey(std::span<const std::uint8_t> key) -> void {
+    auto MacGuffinAlgorithm::SetEncryptionKey(
+        std::span<const std::uint8_t> key
+    ) -> void {
         network_.SetEncryptionKey(key);
     }
 
-    auto MacGuffinAlgorithm::SetDecryptionKey(std::span<const std::uint8_t> key) -> void {
+    auto MacGuffinAlgorithm::SetDecryptionKey(
+        std::span<const std::uint8_t> key
+    ) -> void {
         network_.SetDecryptionKey(key);
     }
 

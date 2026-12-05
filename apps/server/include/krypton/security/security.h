@@ -7,6 +7,7 @@
 
 namespace krypton::server::security {
 
+    // TODO: remove hasher
     class IPasswordHasher {
     public:
         virtual ~IPasswordHasher() = default;

@@ -13,6 +13,7 @@ namespace krypton::core {
         virtual ~ISymmetricBlockCipher() = default;
 
     public:
+        // Set a key before processing a block. Both spans must have BlockSize() bytes.
         virtual auto EncryptBlock(
             std::span<const std::uint8_t> input,
             std::span<std::uint8_t> output

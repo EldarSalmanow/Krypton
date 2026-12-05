@@ -1,153 +1,163 @@
-//
-// Created by eldar on 21.11.2026.
-//
-
 #include <krypton/core/rc6_algorithm.h>
+#include <krypton/core/utils.h>
 
 #include <algorithm>
+#include <array>
 #include <bit>
-#include <limits>
 #include <stdexcept>
 
 
 namespace krypton::core {
-    namespace {
-        constexpr std::size_t WORD_BYTES = sizeof(std::uint32_t);
-        constexpr int WORD_BITS = std::numeric_limits<std::uint32_t>::digits;
-        constexpr int LOG_WORD_BITS = 5;
-        constexpr std::size_t MAX_KEY_BYTES = 255;
-        constexpr std::uint32_t P32 = 0xB7E15163;
-        constexpr std::uint32_t Q32 = 0x9E3779B9;
 
-        using Block = std::array<std::uint32_t, 4>;
-        constexpr std::size_t BLOCK_BYTES = WORD_BYTES * std::tuple_size_v<Block>;
+    template <std::size_t WordBits, std::size_t Rounds, std::size_t MaxKeyBytes>
+    struct RC6AlgorithmTraits;
 
-        auto LoadBlock(std::span<const std::uint8_t> input) -> Block {
-            Block block{};
-            for (std::size_t i = 0; i < block.size(); ++i) {
-                for (std::size_t j = 0; j < WORD_BYTES; ++j) {
-                    block[i] |= static_cast<std::uint32_t>(input[i * WORD_BYTES + j]) << (8 * j);
-                }
-            }
-            return block;
+    template <std::size_t MaxKeyBytes>
+    struct RC6AlgorithmTraits<32, 20, MaxKeyBytes> {
+        using Word = std::uint32_t;
+
+        static constexpr std::size_t WORD_BYTES = sizeof(Word);
+        static constexpr std::size_t BLOCK_WORDS = 4;
+        static constexpr std::size_t BLOCK_BYTES = BLOCK_WORDS * WORD_BYTES;
+
+        static constexpr int LOG_WORD_BITS = 5;
+        static constexpr Word ROTATION_MASK = (1u << LOG_WORD_BITS) - 1;
+
+        static constexpr std::size_t ROUNDS = 20;
+        static constexpr std::size_t OUTPUT_SUBKEY_OFFSET = 2 * ROUNDS + 2;
+        static constexpr std::size_t SUBKEY_COUNT = OUTPUT_SUBKEY_OFFSET + 2;
+        static constexpr std::size_t MAX_KEY_BYTES = MaxKeyBytes;
+        static constexpr Word P32 = 0xB7E15163;
+        static constexpr Word Q32 = 0x9E3779B9;
+    };
+
+    using RC6Traits = RC6AlgorithmTraits<32, 20, 255>;
+
+    auto RC6KeyExpander::ExpandKey(
+        std::span<const std::uint8_t> base_key
+    ) const -> std::vector<std::vector<std::uint8_t>> {
+        if (base_key.size() > RC6Traits::MAX_KEY_BYTES) {
+            throw std::invalid_argument("[ERROR] RC6 key must be at most 255 bytes!");
         }
 
-        auto StoreBlock(const Block &block, std::span<std::uint8_t> output) -> void {
-            for (std::size_t i = 0; i < block.size(); ++i) {
-                for (std::size_t j = 0; j < WORD_BYTES; ++j) {
-                    output[i * WORD_BYTES + j] = static_cast<std::uint8_t>(block[i] >> (8 * j));
-                }
-            }
+        using Word = RC6Traits::Word;
+        constexpr auto word_bytes = RC6Traits::WORD_BYTES;
+        const auto key_word_count = std::max<std::size_t>(1, (base_key.size() + word_bytes - 1) / word_bytes);
+        std::vector<Word> key_words(key_word_count);
+        for (std::size_t i = 0; i < base_key.size(); ++i) {
+            const auto shift = 8 * (i % word_bytes);
+
+            key_words[i / word_bytes] |= static_cast<Word>(base_key[i]) << shift;
         }
 
-        constexpr auto RotationAmount(std::uint32_t word) -> int {
-            return static_cast<int>(word & (WORD_BITS - 1));
+        std::array<Word, RC6Traits::SUBKEY_COUNT> subkeys{};
+        subkeys[0] = RC6Traits::P32;
+        for (std::size_t i = 1; i < subkeys.size(); ++i) {
+            subkeys[i] = subkeys[i - 1] + RC6Traits::Q32;
         }
 
-        constexpr auto MixWord(std::uint32_t word) -> std::uint32_t {
-            return std::rotl(word * (2u * word + 1u), LOG_WORD_BITS);
+        Word a = 0;
+        Word b = 0;
+        std::size_t subkey_index = 0;
+        std::size_t key_word_index = 0;
+        const auto iterations = 3 * std::max(key_words.size(), subkeys.size());
+        for (std::size_t step = 0; step < iterations; ++step) {
+            a = std::rotl(subkeys[subkey_index] + a + b, 3);
+            subkeys[subkey_index] = a;
+
+            const auto sum = a + b;
+            const auto rotation = static_cast<int>(sum & RC6Traits::ROTATION_MASK);
+            b = std::rotl(key_words[key_word_index] + sum, rotation);
+            key_words[key_word_index] = b;
+
+            subkey_index = (subkey_index + 1) % subkeys.size();
+            key_word_index = (key_word_index + 1) % key_words.size();
         }
-    } // namespace
+
+        std::vector<std::vector<std::uint8_t>> round_keys(subkeys.size(), std::vector<std::uint8_t>(word_bytes));
+        for (std::size_t i = 0; i < subkeys.size(); ++i) {
+            StoreLittleEndian(subkeys[i], round_keys[i]);
+        }
+
+        return round_keys;
+    }
 
     auto RC6Algorithm::EncryptBlock(
         std::span<const std::uint8_t> input,
         std::span<std::uint8_t> output
     ) const -> void {
-        ValidateBlock(input, output);
-
-        const auto &keys = *round_keys_;
-        auto block = LoadBlock(input);
+        auto block = LoadLittleEndianWords<RC6Traits::Word, RC6Traits::BLOCK_WORDS>(input);
         auto &[a, b, c, d] = block;
-        b += keys[0];
-        d += keys[1];
+        b += round_keys_[0];
+        d += round_keys_[1];
 
-        for (std::size_t i = 1; i <= ROUNDS; ++i) {
-            const auto t = MixWord(b);
-            const auto u = MixWord(d);
-            a = std::rotl(a ^ t, RotationAmount(u)) + keys[2 * i];
-            c = std::rotl(c ^ u, RotationAmount(t)) + keys[2 * i + 1];
+        for (std::size_t round = 1; round <= RC6Traits::ROUNDS; ++round) {
+            const auto t = std::rotl(b * (2u * b + 1u), RC6Traits::LOG_WORD_BITS);
+            const auto u = std::rotl(d * (2u * d + 1u), RC6Traits::LOG_WORD_BITS);
+            const auto t_shift = static_cast<int>(t & RC6Traits::ROTATION_MASK);
+            const auto u_shift = static_cast<int>(u & RC6Traits::ROTATION_MASK);
+
+            a = std::rotl(a ^ t, u_shift) + round_keys_[2 * round];
+            c = std::rotl(c ^ u, t_shift) + round_keys_[2 * round + 1];
             block = { b, c, d, a };
         }
 
-        a += keys[2 * ROUNDS + 2];
-        c += keys[2 * ROUNDS + 3];
-        StoreBlock(block, output);
+        a += round_keys_[RC6Traits::OUTPUT_SUBKEY_OFFSET];
+        c += round_keys_[RC6Traits::OUTPUT_SUBKEY_OFFSET + 1];
+        StoreLittleEndianWords(block, output);
     }
 
     auto RC6Algorithm::DecryptBlock(
         std::span<const std::uint8_t> input,
         std::span<std::uint8_t> output
     ) const -> void {
-        ValidateBlock(input, output);
-
-        const auto &keys = *round_keys_;
-        auto block = LoadBlock(input);
+        auto block = LoadLittleEndianWords<RC6Traits::Word, RC6Traits::BLOCK_WORDS>(input);
         auto &[a, b, c, d] = block;
-        c -= keys[2 * ROUNDS + 3];
-        a -= keys[2 * ROUNDS + 2];
+        c -= round_keys_[RC6Traits::OUTPUT_SUBKEY_OFFSET + 1];
+        a -= round_keys_[RC6Traits::OUTPUT_SUBKEY_OFFSET];
 
-        for (std::size_t i = ROUNDS; i > 0; --i) {
+        for (std::size_t round = RC6Traits::ROUNDS; round > 0; --round) {
             block = { d, a, b, c };
-            const auto t = MixWord(b);
-            const auto u = MixWord(d);
-            c = std::rotr(c - keys[2 * i + 1], RotationAmount(t)) ^ u;
-            a = std::rotr(a - keys[2 * i], RotationAmount(u)) ^ t;
+            const auto t = std::rotl(b * (2u * b + 1u), RC6Traits::LOG_WORD_BITS);
+            const auto u = std::rotl(d * (2u * d + 1u), RC6Traits::LOG_WORD_BITS);
+            const auto t_shift = static_cast<int>(t & RC6Traits::ROTATION_MASK);
+            const auto u_shift = static_cast<int>(u & RC6Traits::ROTATION_MASK);
+
+            c = std::rotr(c - round_keys_[2 * round + 1], t_shift) ^ u;
+            a = std::rotr(a - round_keys_[2 * round], u_shift) ^ t;
         }
 
-        d -= keys[1];
-        b -= keys[0];
-        StoreBlock(block, output);
+        d -= round_keys_[1];
+        b -= round_keys_[0];
+
+        StoreLittleEndianWords(block, output);
     }
 
-    auto RC6Algorithm::SetEncryptionKey(std::span<const std::uint8_t> key) -> void {
-        if (key.size() > MAX_KEY_BYTES) {
-            throw std::invalid_argument("[ERROR] RC6 key must be at most 255 bytes!");
-        }
-
-        std::array<std::uint32_t, (MAX_KEY_BYTES + WORD_BYTES - 1) / WORD_BYTES> key_words{};
-        const auto word_count = std::max<std::size_t>(1, (key.size() + WORD_BYTES - 1) / WORD_BYTES);
-        for (std::size_t i = 0; i < key.size(); ++i) {
-            key_words[i / WORD_BYTES] |= static_cast<std::uint32_t>(key[i]) << (8 * (i % WORD_BYTES));
-        }
-
-        RoundKeys keys{};
-        keys[0] = P32;
-        for (std::size_t i = 1; i < keys.size(); ++i) {
-            keys[i] = keys[i - 1] + Q32;
-        }
-
-        std::uint32_t a = 0;
-        std::uint32_t b = 0;
-        std::size_t i = 0;
-        std::size_t j = 0;
-        const auto iterations = 3 * std::max(word_count, keys.size());
-        for (std::size_t step = 0; step < iterations; ++step) {
-            a = keys[i] = std::rotl(keys[i] + a + b, 3);
-            b = key_words[j] = std::rotl(key_words[j] + a + b, RotationAmount(a + b));
-            i = (i + 1) % keys.size();
-            j = (j + 1) % word_count;
-        }
-        round_keys_ = keys;
+    auto RC6Algorithm::SetEncryptionKey(
+        std::span<const std::uint8_t> key
+    ) -> void {
+        SetKey(key);
     }
 
-    auto RC6Algorithm::SetDecryptionKey(std::span<const std::uint8_t> key) -> void {
-        SetEncryptionKey(key);
+    auto RC6Algorithm::SetDecryptionKey(
+        std::span<const std::uint8_t> key
+    ) -> void {
+        SetKey(key);
+    }
+
+    auto RC6Algorithm::SetKey(
+        std::span<const std::uint8_t> key
+    ) -> void {
+        const auto subkeys = RC6KeyExpander{}.ExpandKey(key);
+
+        round_keys_.resize(subkeys.size());
+        for (std::size_t i = 0; i < subkeys.size(); ++i) {
+            round_keys_[i] = LoadLittleEndian<RC6Traits::Word>(subkeys[i]);
+        }
     }
 
     auto RC6Algorithm::BlockSize() const -> std::size_t {
-        return BLOCK_BYTES;
-    }
-
-    auto RC6Algorithm::ValidateBlock(
-        std::span<const std::uint8_t> input,
-        std::span<std::uint8_t> output
-    ) const -> void {
-        if (input.size() != BLOCK_BYTES || output.size() != BLOCK_BYTES) {
-            throw std::invalid_argument("[ERROR] RC6 requires 16-byte blocks!");
-        }
-        if (!round_keys_) {
-            throw std::runtime_error("[ERROR] Key is not set!");
-        }
+        return RC6Traits::BLOCK_BYTES;
     }
 
 } // namespace krypton::core

@@ -69,16 +69,8 @@ namespace krypton::core {
         EXPECT_EQ(round_keys.back(), (std::vector<std::uint8_t>{0x45, 0xB2, 0xEB, 0x6A, 0x18, 0xE6}));
     }
 
-    TEST(MacGuffinAlgorithmTest, RejectsInvalidSizesAndMissingKey) {
+    TEST(MacGuffinAlgorithmTest, RejectsInvalidKeySize) {
         MacGuffinAlgorithm cipher;
-        const Block input{};
-        Block output{};
-        EXPECT_THROW(cipher.EncryptBlock(input, output), std::runtime_error);
-        EXPECT_THROW(cipher.DecryptBlock(input, output), std::runtime_error);
         EXPECT_THROW(cipher.SetEncryptionKey({}), std::invalid_argument);
-
-        cipher.SetEncryptionKey(SEQUENTIAL_KEY);
-        EXPECT_THROW(cipher.EncryptBlock(std::span(input).first<7>(), output), std::invalid_argument);
-        EXPECT_THROW(cipher.DecryptBlock(input, std::span(output).first<7>()), std::invalid_argument);
     }
 } // namespace krypton::core

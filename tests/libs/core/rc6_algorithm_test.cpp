@@ -8,6 +8,7 @@
 
 #include <array>
 #include <stdexcept>
+#include <vector>
 
 
 namespace krypton::core {
@@ -66,6 +67,17 @@ namespace krypton::core {
         }
     }
 
+    TEST(RC6AlgorithmTest, ExpandsKeyIntoLittleEndianSubkeys) {
+        const RC6KeyExpander key_expander;
+        const IKeyExpander &expander = key_expander;
+        const std::array<std::uint8_t, 16> key{};
+
+        const auto subkeys = expander.ExpandKey(key);
+        ASSERT_EQ(subkeys.size(), 44u);
+        EXPECT_EQ(subkeys.front(), (std::vector<std::uint8_t>{0x1C, 0x31, 0x66, 0x2A}));
+        EXPECT_EQ(subkeys.back(), (std::vector<std::uint8_t>{0x83, 0xAC, 0x38, 0x4B}));
+    }
+
     TEST(RC6AlgorithmTest, HandlesEmptyPartialAndMaximumLengthKeys) {
         constexpr Block plaintext{};
         constexpr std::array<std::uint8_t, 3> partial_key{ 1, 2, 3 };
@@ -93,16 +105,8 @@ namespace krypton::core {
         }
     }
 
-    TEST(RC6AlgorithmTest, RejectsInvalidSizesAndMissingKey) {
+    TEST(RC6AlgorithmTest, RejectsInvalidKeySize) {
         RC6Algorithm cipher;
-        const Block input{};
-        Block output{};
-        EXPECT_THROW(cipher.EncryptBlock(input, output), std::runtime_error);
-        EXPECT_THROW(cipher.DecryptBlock(input, output), std::runtime_error);
         EXPECT_THROW(cipher.SetEncryptionKey(std::array<std::uint8_t, 256>{}), std::invalid_argument);
-
-        cipher.SetEncryptionKey({});
-        EXPECT_THROW(cipher.EncryptBlock(std::span(input).first<15>(), output), std::invalid_argument);
-        EXPECT_THROW(cipher.DecryptBlock(input, std::span(output).first<15>()), std::invalid_argument);
     }
 } // namespace krypton::core
