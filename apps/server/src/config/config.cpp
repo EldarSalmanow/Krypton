@@ -10,7 +10,9 @@
 
 namespace krypton::server::config {
     namespace {
-        auto ReadFile(const std::filesystem::path &path) -> YAML::Node {
+        auto ReadFile(
+            const std::filesystem::path &path
+        ) -> YAML::Node {
             std::ifstream input(path);
             if (!input) {
                 throw std::runtime_error("Cannot open configuration file: " + path.string());
@@ -26,7 +28,11 @@ namespace krypton::server::config {
             }
         }
 
-        auto MergeMaps(const YAML::Node &base, const YAML::Node &overlay, bool merge_sections = true) -> YAML::Node {
+        auto MergeMaps(
+            const YAML::Node &base,
+            const YAML::Node &overlay,
+            bool merge_sections = true
+        ) -> YAML::Node {
             YAML::Node result(YAML::NodeType::Map);
             for (const auto &entry : base) {
                 const auto key = entry.first.as<std::string>();
@@ -46,7 +52,10 @@ namespace krypton::server::config {
             return result;
         }
 
-        auto ReadSection(const YAML::Node &root, const char *key) -> YAML::Node {
+        auto ReadSection(
+            const YAML::Node &root,
+            const char *key
+        ) -> YAML::Node {
             const auto section = root[key];
             if (!section || !section.IsMap()) {
                 throw std::runtime_error(std::string("Expected a configuration mapping: ") + key);
@@ -55,7 +64,10 @@ namespace krypton::server::config {
         }
 
         template<typename T>
-        auto ReadValue(const YAML::Node &section, const char *key) -> T {
+        auto ReadValue(
+            const YAML::Node &section,
+            const char *key
+        ) -> T {
             const auto value = section[key];
             if (!value || !value.IsScalar()) {
                 throw std::runtime_error(std::string("Expected a configuration value: ") + key);
@@ -67,7 +79,11 @@ namespace krypton::server::config {
             }
         }
 
-        auto ReadPositive(const YAML::Node &section, const char *key, std::uint32_t maximum) -> std::uint32_t {
+        auto ReadPositive(
+            const YAML::Node &section,
+            const char *key,
+            std::uint32_t maximum
+        ) -> std::uint32_t {
             const auto value = ReadValue<std::int64_t>(section, key);
             if (value < 1 || value > maximum) {
                 throw std::runtime_error(std::string("Invalid configuration value: ") + key);
@@ -75,7 +91,10 @@ namespace krypton::server::config {
             return static_cast<std::uint32_t>(value);
         }
 
-        auto ApplyEnvironment(std::string &value, const char *variable) -> void {
+        auto ApplyEnvironment(
+            std::string &value,
+            const char *variable
+        ) -> void {
             if (const auto *override_value = std::getenv(variable)) {
                 value = override_value;
             }
@@ -108,8 +127,7 @@ namespace krypton::server::config {
             },
             { ReadValue<std::string>(database, "connection_string"), ReadPositive(database, "pool_size", 128) },
             {
-                ReadValue<std::string>(network, "listen_address"), ReadPositive(network, "max_receive_mb", 16),
-                ReadValue<std::string>(network, "certificate"), ReadValue<std::string>(network, "private_key")
+                ReadValue<std::string>(network, "listen_address"), ReadPositive(network, "max_receive_mb", 16)
             },
             { ReadPositive(security, "token_ttl_minutes", 7 * 24 * 60) }
         };
@@ -118,9 +136,6 @@ namespace krypton::server::config {
         if (config.database.connection_string.empty() || config.broker.host.empty() ||
             config.network.listen_address.empty()) {
             throw std::runtime_error("Database, broker and gRPC endpoints must be configured");
-        }
-        if (config.network.certificate.empty() != config.network.private_key.empty()) {
-            throw std::runtime_error("gRPC TLS requires both a certificate and a private key");
         }
         return config;
     }

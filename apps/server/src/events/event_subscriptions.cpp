@@ -1,14 +1,16 @@
-#include <krypton/services/event_hub.h>
+#include <krypton/events/event_subscriptions.h>
+#include <krypton/server/error.h>
+
+#include <utility>
 
 
-namespace krypton::server::services {
-    using namespace domain;
+namespace krypton::server::events {
 
     namespace {
         constexpr std::size_t MAX_CONTROL_EVENTS = 256;
     } // namespace
 
-    auto EventSubscription::Next() -> std::optional<ControlEvent> {
+    auto EventQueue::Next() -> std::optional<ControlEvent> {
         const std::lock_guard lock(mutex_);
         if (overflow_) {
             throw Error(ErrorCode::ResourceExhausted, "Event subscription overflow; refresh snapshots and reconnect");
@@ -21,19 +23,36 @@ namespace krypton::server::services {
         return event;
     }
 
-    auto EventHub::Subscribe(const std::string &user_id) -> std::shared_ptr<EventSubscription> {
+    auto EventQueue::Push(
+        ControlEvent event
+    ) -> bool {
+        const std::lock_guard lock(mutex_);
+        if (overflow_ || events_.size() >= MAX_CONTROL_EVENTS) {
+            overflow_ = true;
+            return false;
+        }
+        events_.push_back(std::move(event));
+        return true;
+    }
+
+    auto EventSubscriptions::Subscribe(
+        const std::string &user_id
+    ) -> std::shared_ptr<EventQueue> {
         const std::lock_guard lock(mutex_);
         std::erase_if(subscriptions_, [](const auto &entry) { return entry.second.expired(); });
         if (subscriptions_.contains(user_id)) {
             throw Error(ErrorCode::AlreadyExists, "An event stream is already open for this user");
         }
-        auto subscription = std::make_shared<EventSubscription>();
+        auto subscription = std::make_shared<EventQueue>();
         subscriptions_.emplace(user_id, subscription);
         return subscription;
     }
 
-    auto EventHub::Publish(const std::string &user_id, ControlEvent event) -> bool {
-        std::shared_ptr<EventSubscription> subscription;
+    auto EventSubscriptions::Send(
+        const std::string &user_id,
+        ControlEvent event
+    ) -> bool {
+        std::shared_ptr<EventQueue> subscription;
         {
             const std::lock_guard lock(mutex_);
             const auto it = subscriptions_.find(user_id);
@@ -46,13 +65,7 @@ namespace krypton::server::services {
                 return false;
             }
         }
-        const std::lock_guard lock(subscription->mutex_);
-        if (subscription->overflow_ || subscription->events_.size() >= MAX_CONTROL_EVENTS) {
-            subscription->overflow_ = true;
-            return false;
-        }
-        subscription->events_.push_back(std::move(event));
-        return true;
+        return subscription->Push(std::move(event));
     }
 
-} // namespace krypton::server::services
+} // namespace krypton::server::events

@@ -17,8 +17,6 @@ database:
 network:
   listen_address: "127.0.0.1:50051"
   max_receive_mb: 2
-  certificate: ""
-  private_key: ""
 
 security:
   token_ttl_minutes: 120

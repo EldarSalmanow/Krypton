@@ -2,9 +2,15 @@
 #define KRYPTON_AUTH_SERVICE_H
 
 #include <krypton/config/config.h>
-#include <krypton/domain/repositories.h>
-#include <krypton/security/security.h>
-#include <krypton/services/event_hub.h>
+#include <krypton/core/hash.h>
+#include <krypton/events/event_subscriptions.h>
+
+#include <vector>
+
+
+namespace krypton::server::repositories {
+    class UserRepository;
+}
 
 
 namespace krypton::server::services {
@@ -12,24 +18,37 @@ namespace krypton::server::services {
     class AuthService {
     public:
         AuthService(
-            config::SecurityConfig config, std::shared_ptr<domain::IUserRepository> users,
-            std::shared_ptr<security::IPasswordHasher> hasher, std::shared_ptr<security::ISessionTokens> tokens,
-            std::shared_ptr<EventHub> events
+            config::SecurityConfig config,
+            std::shared_ptr<repositories::UserRepository> users,
+            std::shared_ptr<core::IHasher> hasher,
+            std::shared_ptr<events::EventSubscriptions> events
         );
 
-        auto Register(const std::string &login, const std::string &password) -> domain::AuthResult;
-        auto Login(const std::string &login, const std::string &password) -> domain::AuthResult;
-        auto Authenticate(std::string_view token) -> domain::Session;
-        auto Logout(const domain::Session &session) -> void;
+        auto Register(
+            const std::string &login,
+            const std::string &password
+        ) -> AuthResult;
+        auto Login(
+            const std::string &login,
+            const std::string &password
+        ) -> AuthResult;
+        auto Authenticate(
+            std::string_view token
+        ) -> Session;
+        auto Logout(
+            const Session &session
+        ) -> void;
 
     private:
-        auto ReportDisconnects(const std::string &user_id, const std::vector<domain::ChatRoom> &rooms) -> void;
+        auto ReportDisconnects(
+            const std::string &user_id,
+            const std::vector<ChatRoom> &rooms
+        ) -> void;
 
         config::SecurityConfig config_;
-        std::shared_ptr<domain::IUserRepository> users_;
-        std::shared_ptr<security::IPasswordHasher> hasher_;
-        std::shared_ptr<security::ISessionTokens> tokens_;
-        std::shared_ptr<EventHub> events_;
+        std::shared_ptr<repositories::UserRepository> users_;
+        std::shared_ptr<core::IHasher> hasher_;
+        std::shared_ptr<events::EventSubscriptions> events_;
         std::string dummy_hash_;
     };
 

@@ -1,28 +1,32 @@
-find_package(OpenSSL 3.2 REQUIRED COMPONENTS Crypto)
 find_package(Threads REQUIRED)
 
 set(POSTGRES_SCHEMA_FILE "${CMAKE_CURRENT_SOURCE_DIR}/sql/postgres_schema.sql")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${POSTGRES_SCHEMA_FILE}")
 file(READ "${POSTGRES_SCHEMA_FILE}" POSTGRES_SCHEMA_SQL)
 configure_file(
-        src/repositories/postgres_schema.h.in
+        sql/postgres_schema.h.in
         generated/postgres_schema.h
         @ONLY
 )
 
 add_executable(krypton_server
         main.cpp
-        src/broker/rabbit_broker.cpp
+        src/application.cpp
         src/config/command_line.cpp
         src/config/config.cpp
-        src/repositories/postgres_store.cpp
-        src/rpc/endpoints.cpp
-        src/rpc/server.cpp
-        src/security/security.cpp
+        src/events/event_subscriptions.cpp
+        src/events/rabbit_broker.cpp
+        src/repositories/chat_repository.cpp
+        src/repositories/contact_repository.cpp
+        src/repositories/user_repository.cpp
+        src/rpc/auth_endpoint.cpp
+        src/rpc/chat_endpoint.cpp
+        src/rpc/contact_endpoint.cpp
+        src/rpc/request.cpp
         src/services/auth_service.cpp
         src/services/chat_service.cpp
         src/services/contact_service.cpp
-        src/services/event_hub.cpp
+        src/storage/postgres_storage.cpp
 )
 
 target_include_directories(krypton_server PRIVATE
@@ -33,12 +37,10 @@ target_include_directories(krypton_server PRIVATE
 target_link_libraries(krypton_server PRIVATE
         Krypton::API
         Krypton::Core
-        amqpcpp
+        rabbitmq::rabbitmq-static
         taywee::args
-        Boost::headers
         di::di
         libpqxx::pqxx
-        OpenSSL::Crypto
         spdlog::spdlog
         Threads::Threads
         yaml-cpp::yaml-cpp
@@ -46,5 +48,4 @@ target_link_libraries(krypton_server PRIVATE
 
 if(WIN32)
     target_compile_definitions(krypton_server PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
-    target_link_libraries(krypton_server PRIVATE ws2_32 mswsock)
 endif()

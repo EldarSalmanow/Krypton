@@ -28,8 +28,6 @@ namespace krypton::server::config {
     struct NetworkConfig {
         std::string listen_address;
         std::uint32_t max_receive_mb;
-        std::filesystem::path certificate;
-        std::filesystem::path private_key;
     };
 
     struct SecurityConfig {
@@ -44,23 +42,12 @@ namespace krypton::server::config {
         SecurityConfig security;
     };
 
-    class IConfigLoader {
-    public:
-        virtual ~IConfigLoader() = default;
-
-    public:
-        virtual auto Load(
-            const std::filesystem::path &path,
-            const std::optional<std::filesystem::path> &overlay
-        ) const -> ApplicationConfig = 0;
-    };
-
-    class YamlConfigLoader final : public IConfigLoader {
+    class YamlConfigLoader {
     public:
         auto Load(
             const std::filesystem::path &path,
             const std::optional<std::filesystem::path> &overlay
-        ) const -> ApplicationConfig override;
+        ) const -> ApplicationConfig;
     };
 
 } // namespace krypton::server::config

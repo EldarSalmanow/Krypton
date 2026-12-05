@@ -15,7 +15,11 @@ namespace krypton::server::config {
 
     class CommandLineParser {
     public:
-        auto Parse(int argc, const char *const *argv, std::ostream &output) const
+        auto Parse(
+            int argc,
+            const char *const *argv,
+            std::ostream &output
+        ) const
             -> std::optional<CommandLineOptions>;
     };
 

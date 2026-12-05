@@ -1,29 +1,45 @@
 #ifndef KRYPTON_CHAT_SERVICE_H
 #define KRYPTON_CHAT_SERVICE_H
 
-#include <krypton/broker/broker.h>
-#include <krypton/domain/repositories.h>
-#include <krypton/services/event_hub.h>
+#include <krypton/events/broker.h>
+#include <krypton/events/event_subscriptions.h>
 
+#include <vector>
+
+
+namespace krypton::server::repositories {
+    class ChatRepository;
+}
 
 namespace krypton::server::services {
 
     class CipherUpload {
     public:
         CipherUpload(
-            domain::ChatRoom room, std::string sender_id, const domain::CipherFragment &first,
-            std::unique_ptr<broker::IPublisher> publisher
+            ChatRoom room,
+            std::string sender_id,
+            const CipherFragment &first,
+            std::unique_ptr<events::IPublisher> publisher
         );
         ~CipherUpload();
 
-        auto Push(const domain::ChatRoom &room, const domain::CipherFragment &fragment) -> void;
-        auto Finish(const domain::ChatRoom &room) -> bool;
+        auto Push(
+            const ChatRoom &room,
+            const CipherFragment &fragment
+        ) -> void;
+        auto Finish(
+            const ChatRoom &room
+        ) -> bool;
 
     private:
-        auto RequireSameConnections(const domain::ChatRoom &room) const -> void;
-        auto PublishTerminal(domain::TransferState state) -> void;
+        auto RequireSameConnections(
+            const ChatRoom &room
+        ) const -> void;
+        auto PublishTerminal(
+            TransferState state
+        ) -> void;
 
-        domain::ChatRoom room_;
+        ChatRoom room_;
         std::string sender_id_;
         std::string transfer_id_;
         std::uint64_t total_chunks_;
@@ -31,33 +47,67 @@ namespace krypton::server::services {
         bool aborted_ = false;
         bool published_ = false;
         bool finished_ = false;
-        std::unique_ptr<broker::IPublisher> publisher_;
+        std::unique_ptr<events::IPublisher> publisher_;
     };
 
     class ChatService {
     public:
+        struct Subscription {
+            std::shared_ptr<events::EventQueue> control;
+            std::unique_ptr<events::IConsumer> consumer;
+        };
+
         ChatService(
-            std::shared_ptr<domain::IChatRepository> chats, std::shared_ptr<broker::ICipherBroker> broker,
-            std::shared_ptr<EventHub> events
+            std::shared_ptr<repositories::ChatRepository> chats,
+            std::shared_ptr<events::ICipherBroker> broker,
+            std::shared_ptr<events::EventSubscriptions> events
         );
 
-        auto Create(const domain::User &user, const std::string &peer_id, domain::CipherSettings cipher)
-            -> domain::ChatRoom;
-        auto Close(const domain::User &user, const std::string &chat_id) -> void;
-        auto SetConnected(const domain::Session &session, const std::string &chat_id, bool connected) -> void;
-        auto List(const domain::User &user) -> std::vector<domain::ChatRoom>;
-        auto ConnectedChat(const domain::Session &session, const std::string &chat_id) -> domain::ChatRoom;
-        auto RelayDh(const domain::Session &session, domain::DhHandshakePacket packet) -> void;
-        auto OpenUpload(const domain::Session &session, const domain::CipherFragment &first) -> CipherUpload;
-        auto Subscribe(const domain::User &user) -> std::shared_ptr<EventSubscription>;
-        auto Consume(const domain::User &user) -> std::unique_ptr<broker::IConsumer>;
-        auto CanDeliver(const domain::Session &session, const broker::Delivery &delivery) -> bool;
-        auto CanDeliver(const domain::Session &session, const domain::DhEvent &event) -> bool;
+        auto Create(
+            const User &user,
+            const std::string &peer_id,
+            CipherSettings cipher
+        ) -> ChatRoom;
+        auto Close(
+            const User &user,
+            const std::string &chat_id
+        ) -> void;
+        auto SetConnected(
+            const Session &session,
+            const std::string &chat_id,
+            bool connected
+        ) -> void;
+        auto List(
+            const User &user
+        ) -> std::vector<ChatRoom>;
+        auto ConnectedChat(
+            const Session &session,
+            const std::string &chat_id
+        ) -> ChatRoom;
+        auto RelayDh(
+            const Session &session,
+            DhHandshakePacket packet
+        ) -> void;
+        auto OpenUpload(
+            const Session &session,
+            const CipherFragment &first
+        ) -> CipherUpload;
+        auto Subscribe(
+            const User &user
+        ) -> Subscription;
+        auto CanDeliver(
+            const Session &session,
+            const events::Delivery &delivery
+        ) -> bool;
+        auto CanDeliver(
+            const Session &session,
+            const events::DhEvent &event
+        ) -> bool;
 
     private:
-        std::shared_ptr<domain::IChatRepository> chats_;
-        std::shared_ptr<broker::ICipherBroker> broker_;
-        std::shared_ptr<EventHub> events_;
+        std::shared_ptr<repositories::ChatRepository> chats_;
+        std::shared_ptr<events::ICipherBroker> broker_;
+        std::shared_ptr<events::EventSubscriptions> events_;
     };
 
 } // namespace krypton::server::services
