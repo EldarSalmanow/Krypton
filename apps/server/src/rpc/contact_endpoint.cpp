@@ -1,71 +1,67 @@
 #include <krypton/rpc/contact_endpoint.h>
 
-#include "request.h"
+#include <krypton/rpc/middlewares.h>
 
 
 namespace krypton::server::rpc {
-    namespace wire = api::v1;
 
     ContactEndpoint::ContactEndpoint(
         std::shared_ptr<services::ContactService> contacts,
         std::shared_ptr<services::AuthService> auth
-    ) : contacts_(std::move(contacts)), auth_(std::move(auth)) {}
+    ) : contacts_(std::move(contacts)),
+        auth_(std::move(auth)) {}
 
     auto ContactEndpoint::SendContactRequest(
         grpc::ServerContext *context,
-        const wire::ContactTargetRequest *request,
-        wire::Empty *
-    ) -> grpc::Status try {
-        contacts_->Request(RequireSession(*context, *auth_).user, request->target_login_or_id());
-        return grpc::Status::OK;
-    } catch (const std::exception &error) {
-        return RequestError("SendContactRequest", error);
+        const api::v1::ContactLoginRequest *request,
+        api::v1::Empty *
+    ) -> grpc::Status {
+        return RunAuthorized("SendContactRequest", *context, *auth_, [&] (const AuthContext &auth_context) {
+            contacts_->Request(auth_context.session.user, request->login());
+        });
     }
 
     auto ContactEndpoint::RespondContactRequest(
         grpc::ServerContext *context,
-        const wire::RespondRequest *request,
-        wire::Empty *
-    ) -> grpc::Status try {
-        contacts_->Respond(RequireSession(*context, *auth_).user, request->request_id(), request->accept());
-        return grpc::Status::OK;
-    } catch (const std::exception &error) {
-        return RequestError("RespondContactRequest", error);
+        const api::v1::RespondRequest *request,
+        api::v1::Empty *
+    ) -> grpc::Status {
+        return RunAuthorized("RespondContactRequest", *context, *auth_, [&] (const AuthContext &auth_context) {
+            contacts_->Respond(auth_context.session.user, request->request_id(), request->accept());
+        });
     }
 
     auto ContactEndpoint::RemoveContact(
         grpc::ServerContext *context,
-        const wire::ContactTargetRequest *request,
-        wire::Empty *
-    ) -> grpc::Status try {
-        contacts_->Remove(RequireSession(*context, *auth_).user, request->target_login_or_id());
-        return grpc::Status::OK;
-    } catch (const std::exception &error) {
-        return RequestError("RemoveContact", error);
+        const api::v1::ContactIdRequest *request,
+        api::v1::Empty *
+    ) -> grpc::Status {
+        return RunAuthorized("RemoveContact", *context, *auth_, [&] (const AuthContext &auth_context) {
+            contacts_->Remove(auth_context.session.user, request->user_id());
+        });
     }
 
     auto ContactEndpoint::GetContactsSnapshot(
         grpc::ServerContext *context,
-        const wire::Empty *,
-        wire::ContactsSnapshotResponse *response
-    ) -> grpc::Status try {
-        const auto session = RequireSession(*context, *auth_);
-        for (const auto &relation : contacts_->List(session.user)) {
-            if (relation.accepted) {
-                const auto &peer = relation.Peer(session.user.id);
-                auto *contact = response->add_contacts();
-                contact->set_user_id(peer.id);
-                contact->set_login(peer.login);
-            } else if (relation.recipient.id == session.user.id) {
-                auto *incoming = response->add_incoming_requests();
-                incoming->set_request_id(relation.request_id);
-                incoming->set_from_user_id(relation.requester.id);
-                incoming->set_from_login(relation.requester.login);
+        const api::v1::Empty *,
+        api::v1::ContactsSnapshotResponse *response
+    ) -> grpc::Status {
+        return RunAuthorized("GetContactsSnapshot", *context, *auth_, [&] (const AuthContext &auth_context) {
+            for (const auto &relation : contacts_->List(auth_context.session.user)) {
+                if (relation.accepted) {
+                    const auto &[id, login] = relation.Peer(auth_context.session.user.id);
+
+                    auto *contact = response->add_contacts();
+                    contact->set_user_id(id);
+                    contact->set_login(login);
+                } else {
+                    auto *incoming = response->add_incoming_requests();
+
+                    incoming->set_request_id(relation.request_id);
+                    incoming->set_from_login(relation.requester.login);
+                }
             }
-        }
-        return grpc::Status::OK;
-    } catch (const std::exception &error) {
-        return RequestError("GetContactsSnapshot", error);
+        });
     }
 
 } // namespace krypton::server::rpc

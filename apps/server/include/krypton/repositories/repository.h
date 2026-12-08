@@ -15,6 +15,7 @@ namespace krypton::server::repositories {
             std::shared_ptr<storage::IPostgresStorage> storage
         ) : storage_(std::move(storage)) {}
 
+    protected:
         std::shared_ptr<storage::IPostgresStorage> storage_;
     };
 

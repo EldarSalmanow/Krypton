@@ -1,13 +1,14 @@
 #ifndef KRYPTON_CONTACT_SERVICE_H
 #define KRYPTON_CONTACT_SERVICE_H
 
-#include <krypton/events/event_subscriptions.h>
-
-#include <vector>
+#include <krypton/events/events.h>
+#include <krypton/server/models.h>
 
 
 namespace krypton::server::repositories {
+
     class ContactRepository;
+
 }
 
 
@@ -20,19 +21,23 @@ namespace krypton::server::services {
             std::shared_ptr<events::EventSubscriptions> events
         );
 
+    public:
         auto Request(
             const User &user,
-            const std::string &target
+            const std::string &login
         ) -> void;
+
         auto Respond(
             const User &user,
             const std::string &request_id,
             bool accept
         ) -> void;
+
         auto Remove(
             const User &user,
-            const std::string &target
+            const std::string &peer_id
         ) -> void;
+
         auto List(
             const User &user
         ) -> std::vector<ContactRelation>;

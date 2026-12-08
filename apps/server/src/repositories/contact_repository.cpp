@@ -1,127 +1,113 @@
-#include <krypton/repositories/chat_repository.h>
 #include <krypton/repositories/contact_repository.h>
-#include <krypton/server/validation.h>
-
+#include <krypton/server/error.h>
 
 namespace krypton::server::repositories {
+
     namespace {
-        auto ReadContact(
-            const pqxx::row_ref &row
-        ) -> ContactRelation {
-            return {
-                row["id"].as<std::string>(),
-                { row["requester"].as<std::string>(), row["requester_login"].as<std::string>() },
-                { row["recipient"].as<std::string>(), row["recipient_login"].as<std::string>() },
-                row["accepted"].as<bool>()
+
+        auto ReadContact(const pqxx::row_ref &row) -> ContactRelation {
+            return  ContactRelation {
+                .request_id = row["id"].as<std::string>(),
+                .requester = {
+                    .id = row["requester"].as<std::string>(),
+                    .login = row["requester_login"].as<std::string>()
+                },
+                .recipient = {
+                    .id = row["recipient"].as<std::string>(),
+                    .login = row["recipient_login"].as<std::string>()
+                },
+                .accepted = row["accepted"].as<bool>()
             };
         }
 
-        auto LoadContact(
-            pqxx::work &tx,
-            const std::string &id
-        ) -> ContactRelation {
-            const auto rows = tx.exec("SELECT * FROM krypton_contact_details WHERE id = $1", pqxx::params{id});
-            return ReadContact(rows.one_row_ref());
-        }
-
-        auto FindTarget(
-            pqxx::work &tx,
-            const std::string &target
-        ) -> std::string {
-            if (IsUuid(target)) {
-                const auto users = tx.exec("SELECT id FROM krypton_users WHERE id = $1", pqxx::params{target});
-                if (!users.empty()) {
-                    return users.front()[0].as<std::string>();
-                }
-            }
-            const auto rows = tx.exec("SELECT id FROM krypton_users WHERE login = $1", pqxx::params{target});
-            if (rows.empty()) {
-                throw Error(ErrorCode::NotFound, "User not found");
-            }
-            return rows.front()[0].as<std::string>();
-        }
     } // namespace
 
     ContactRepository::ContactRepository(
         std::shared_ptr<storage::IPostgresStorage> storage
     ) : IRepository(std::move(storage)) {}
 
-    auto ContactRepository::Request(
-        const User &user,
-        const std::string &target
-    ) -> ContactRelation {
+    auto ContactRepository::Request(const User &user, const std::string &login) -> std::string {
         return storage_->Transaction([&](pqxx::work &tx) {
-            const auto target_id = FindTarget(tx, target);
-            if (target_id == user.id) {
+            const auto users = tx.exec("SELECT id FROM krypton_users WHERE login = $1", pqxx::params{login});
+            if (users.empty()) {
+                throw Error(ErrorCode::NotFound, "User not found");
+            }
+            const auto peer_id = users.front()[0].as<std::string>();
+            if (peer_id == user.id) {
                 throw Error(ErrorCode::InvalidArgument, "Cannot add yourself as a contact");
             }
 
-            const auto rows = tx.exec(R"sql(
+            const auto inserted = tx.exec(R"sql(
                 INSERT INTO krypton_contacts (requester, recipient) VALUES ($1, $2)
-                ON CONFLICT DO NOTHING RETURNING id
-            )sql", pqxx::params{user.id, target_id});
-            if (rows.empty()) {
+                ON CONFLICT DO NOTHING
+            )sql", pqxx::params{user.id, peer_id});
+            if (inserted.affected_rows() == 0) {
                 throw Error(ErrorCode::AlreadyExists, "Contact or pending request already exists");
             }
-            return LoadContact(tx, rows.front()[0].as<std::string>());
+            return peer_id;
         });
     }
 
-    auto ContactRepository::Respond(
-        const User &user,
-        const std::string &request_id,
-        bool accept
-    ) -> ContactRelation {
+    auto ContactRepository::Respond(const User &user, const std::string &request_id, bool accept) -> std::string {
         return storage_->Transaction([&](pqxx::work &tx) {
             const auto rows = tx.exec(R"sql(
-                SELECT id FROM krypton_contacts
+                SELECT requester FROM krypton_contacts
                 WHERE id = $1 AND recipient = $2 AND NOT accepted FOR UPDATE
             )sql", pqxx::params{request_id, user.id});
             if (rows.empty()) {
                 throw Error(ErrorCode::NotFound, "Pending contact request not found");
             }
 
-            const auto relation = LoadContact(tx, request_id);
             if (accept) {
                 tx.exec("UPDATE krypton_contacts SET accepted = true WHERE id = $1", pqxx::params{request_id});
             } else {
                 tx.exec("DELETE FROM krypton_contacts WHERE id = $1", pqxx::params{request_id});
             }
-            return relation;
+            return rows.front()[0].as<std::string>();
         });
     }
 
-    auto ContactRepository::Remove(
-        const User &user,
-        const std::string &target
-    ) -> std::pair<ContactRelation, std::vector<ChatRoom>> {
+    auto ContactRepository::Remove(const User &user, const std::string &peer_id) -> std::vector<std::string> {
         return storage_->Transaction([&](pqxx::work &tx) {
-            const auto target_id = FindTarget(tx, target);
             const auto contacts = tx.exec(R"sql(
                 SELECT id FROM krypton_contacts
                 WHERE LEAST(requester, recipient) = LEAST($1::uuid, $2::uuid)
                   AND GREATEST(requester, recipient) = GREATEST($1::uuid, $2::uuid)
                   AND accepted FOR UPDATE
-            )sql", pqxx::params{user.id, target_id});
+            )sql", pqxx::params{user.id, peer_id});
             if (contacts.empty()) {
                 throw Error(ErrorCode::NotFound, "Contact not found");
             }
 
-            const auto id = contacts.front()[0].as<std::string>();
-            auto relation = LoadContact(tx, id);
-            auto closed = ChatRepository::CloseForContact(tx, id);
-            tx.exec("DELETE FROM krypton_contacts WHERE id = $1", pqxx::params{id});
-            return std::pair{std::move(relation), std::move(closed)};
+            const auto contact_id = contacts.front()[0].as<std::string>();
+            const auto closed = tx.exec(R"sql(
+                UPDATE krypton_chats SET closed = true
+                WHERE contact_id = $1 AND NOT closed
+                RETURNING id
+            )sql", pqxx::params{contact_id});
+
+            tx.exec(
+                "DELETE FROM krypton_presence WHERE chat_id IN (SELECT id FROM krypton_chats WHERE contact_id = $1)",
+                pqxx::params{contact_id}
+            );
+            tx.exec("DELETE FROM krypton_contacts WHERE id = $1", pqxx::params{contact_id});
+
+            std::vector<std::string> closed_ids;
+            closed_ids.reserve(closed.size());
+            for (const auto row : closed) {
+                closed_ids.push_back(row[0].as<std::string>());
+            }
+            return closed_ids;
         });
     }
 
-    auto ContactRepository::List(
-        const User &user
-    ) -> std::vector<ContactRelation> {
+    auto ContactRepository::List(const User &user) -> std::vector<ContactRelation> {
         const auto rows = storage_->Execute(R"sql(
-            SELECT * FROM krypton_contact_details WHERE $1 IN (requester, recipient)
+            SELECT * FROM krypton_contact_details
+            WHERE recipient = $1 OR (accepted AND requester = $1)
             ORDER BY requester_login, recipient_login
         )sql", pqxx::params{user.id});
+
         std::vector<ContactRelation> contacts;
         contacts.reserve(rows.size());
         for (const auto row : rows) {

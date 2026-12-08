@@ -10,7 +10,7 @@
 
 namespace krypton::server::repositories {
 
-    class UserRepository final : public IRepository {
+    class UserRepository : public IRepository {
     public:
         struct Credentials {
             User user;

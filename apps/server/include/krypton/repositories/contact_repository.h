@@ -9,7 +9,7 @@
 
 namespace krypton::server::repositories {
 
-    class ContactRepository final : public IRepository {
+    class ContactRepository : public IRepository {
     public:
         explicit ContactRepository(
             std::shared_ptr<storage::IPostgresStorage> storage
@@ -17,17 +17,17 @@ namespace krypton::server::repositories {
 
         auto Request(
             const User &user,
-            const std::string &target
-        ) -> ContactRelation;
+            const std::string &login
+        ) -> std::string;
         auto Respond(
             const User &user,
             const std::string &request_id,
             bool accept
-        ) -> ContactRelation;
+        ) -> std::string;
         auto Remove(
             const User &user,
-            const std::string &target
-        ) -> std::pair<ContactRelation, std::vector<ChatRoom>>;
+            const std::string &peer_id
+        ) -> std::vector<std::string>;
         auto List(
             const User &user
         ) -> std::vector<ContactRelation>;

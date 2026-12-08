@@ -2,16 +2,16 @@
 #define KRYPTON_AUTH_SERVICE_H
 
 #include <krypton/config/config.h>
-#include <krypton/core/hash.h>
-#include <krypton/events/event_subscriptions.h>
-
-#include <vector>
+#include <krypton/core/digest/hash.h>
+#include <krypton/events/events.h>
+#include <krypton/server/models.h>
 
 
 namespace krypton::server::repositories {
-    class UserRepository;
-}
 
+    class UserRepository;
+
+}
 
 namespace krypton::server::services {
 
@@ -24,17 +24,21 @@ namespace krypton::server::services {
             std::shared_ptr<events::EventSubscriptions> events
         );
 
+    public:
         auto Register(
             const std::string &login,
             const std::string &password
         ) -> AuthResult;
+
         auto Login(
             const std::string &login,
             const std::string &password
         ) -> AuthResult;
+
         auto Authenticate(
             std::string_view token
         ) -> Session;
+
         auto Logout(
             const Session &session
         ) -> void;

@@ -27,9 +27,9 @@ CREATE TABLE IF NOT EXISTS krypton_chats (
     creator uuid NOT NULL REFERENCES krypton_users(id),
     peer uuid NOT NULL REFERENCES krypton_users(id),
     contact_id uuid REFERENCES krypton_contacts(id) ON DELETE SET NULL,
-    algorithm integer NOT NULL CHECK (algorithm BETWEEN 1 AND 2),
-    mode integer NOT NULL CHECK (mode BETWEEN 1 AND 7),
-    padding integer NOT NULL CHECK (padding BETWEEN 1 AND 4),
+    algorithm integer NOT NULL CHECK (algorithm BETWEEN 0 AND 1),
+    mode integer NOT NULL CHECK (mode BETWEEN 0 AND 6),
+    padding integer NOT NULL CHECK (padding BETWEEN 0 AND 3),
     closed boolean NOT NULL DEFAULT false,
     CHECK (creator <> peer)
 );

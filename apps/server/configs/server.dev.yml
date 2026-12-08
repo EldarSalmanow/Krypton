@@ -1,9 +1,9 @@
 environment: development
 
 broker:
-  username: guest
-  password: guest
+  username: krypton
+  password: krypton_dev
 
 database:
-  connection_string: "host=127.0.0.1 dbname=krypton user=postgres password=postgres connect_timeout=5"
+  connection_string: "host=127.0.0.1 port=5433 dbname=krypton user=krypton password=krypton_dev connect_timeout=5"
   pool_size: 4

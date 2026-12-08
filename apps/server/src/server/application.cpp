@@ -1,12 +1,12 @@
 #include <krypton/server/application.h>
 
-#include <krypton/config/command_line.h>
 #include <krypton/repositories/chat_repository.h>
 #include <krypton/repositories/contact_repository.h>
 #include <krypton/repositories/user_repository.h>
 #include <krypton/rpc/auth_endpoint.h>
 #include <krypton/rpc/chat_endpoint.h>
 #include <krypton/rpc/contact_endpoint.h>
+#include <krypton/server/options.h>
 #include <krypton/storage/postgres_storage.h>
 
 #include "postgres_schema.h"
@@ -28,7 +28,9 @@
 
 
 namespace krypton::server {
+
     namespace {
+
         std::atomic_flag shutdown_requested{};
 
         auto RequestShutdown(
@@ -42,14 +44,16 @@ namespace krypton::server {
         ) {
             namespace di = boost::di;
 
+            // TODO: what do first transaction?
             std::shared_ptr<storage::IPostgresStorage> database = std::make_shared<storage::PostgresStorage>(
                 config.database.connection_string, config.database.pool_size
             );
-            database->Transaction([](pqxx::work &tx) {
+            database->Transaction([] (pqxx::work &tx) {
                 tx.exec("SELECT pg_advisory_xact_lock(527688190)");
                 tx.exec(POSTGRES_SCHEMA);
             });
 
+            // TODO: check injector
             return di::make_injector(
                 di::bind<config::BrokerConfig>.to(config.broker),
                 di::bind<config::SecurityConfig>.to(config.security),
@@ -60,58 +64,79 @@ namespace krypton::server {
                 di::bind<services::AuthService>.in(di::singleton)
             );
         }
+
     } // namespace
 
-    Application::Application() = default;
+    Application::Application(
+        config::ApplicationConfig config
+    ) : config_(std::move(config)) {}
+
     Application::~Application() = default;
 
     auto Application::Create(
         int argc,
         char **argv
     ) -> std::unique_ptr<Application> {
-        const auto options = config::CommandLineParser{}.Parse(argc, argv, std::cout);
+        const auto options = CommandLineParser{}.Parse(argc, argv, std::cout);
+
         if (!options) {
             return nullptr;
         }
 
+        spdlog::info("Options from command line was parsed");
+
         const auto config = config::YamlConfigLoader{}.Load(options->config_path, options->overlay_path);
-        spdlog::info("Starting Krypton in {} environment", config.environment);
 
-        const auto injector = MakeInjector(config);
-        auto application = std::unique_ptr<Application>(new Application);
-        application->services_.push_back(injector.create<std::unique_ptr<rpc::AuthEndpoint>>());
-        application->services_.push_back(injector.create<std::unique_ptr<rpc::ContactEndpoint>>());
-        application->services_.push_back(injector.create<std::unique_ptr<rpc::ChatEndpoint>>());
+        spdlog::info("Config was parsed");
 
-        grpc::ServerBuilder builder;
-        builder.AddListeningPort(config.network.listen_address, grpc::InsecureServerCredentials());
-        builder.SetMaxReceiveMessageSize(static_cast<int>(config.network.max_receive_mb * 1024 * 1024));
-        for (const auto &service : application->services_) {
-            builder.RegisterService(service.get());
-        }
-
-#ifdef _WIN32
-        SetConsoleCtrlHandler(nullptr, FALSE);
-#endif
-        std::signal(SIGINT, RequestShutdown);
-        std::signal(SIGTERM, RequestShutdown);
-        application->server_ = builder.BuildAndStart();
-        if (!application->server_) {
-            throw std::runtime_error("Cannot start gRPC server at " + config.network.listen_address);
-        }
-        spdlog::info("gRPC server listening at {}", config.network.listen_address);
-        return application;
+        return std::make_unique<Application>(config);
     }
 
     auto Application::Run() -> void {
         using namespace std::chrono_literals;
 
+        // TODO: when setup signals: here or later?
+        // TODO: for what?
+#ifdef _WIN32
+        SetConsoleCtrlHandler(nullptr, FALSE);
+#endif
+
+        std::signal(SIGINT, RequestShutdown);
+        std::signal(SIGTERM, RequestShutdown);
+
+        const auto injector = MakeInjector(config_);
+
+        std::vector<std::unique_ptr<grpc::Service>> services;
+        services.push_back(injector.create<std::unique_ptr<rpc::AuthEndpoint>>());
+        services.push_back(injector.create<std::unique_ptr<rpc::ContactEndpoint>>());
+        services.push_back(injector.create<std::unique_ptr<rpc::ChatEndpoint>>());
+
+        grpc::ServerBuilder builder;
+        builder.AddListeningPort(config_.network.listen_address, grpc::InsecureServerCredentials());
+
+        // TODO: introduce constant?
+        builder.SetMaxReceiveMessageSize(static_cast<int>(config_.network.max_receive_mb * 1024 * 1024));
+
+        for (const auto &service : services) {
+            builder.RegisterService(service.get());
+        }
+
+        const auto server = builder.BuildAndStart();
+
+        if (!server) {
+            throw std::runtime_error("Can`t start gRPC server at " + config_.network.listen_address);
+        }
+
+        spdlog::info("gRPC server listening at {}", config_.network.listen_address);
+
         while (!shutdown_requested.test(std::memory_order_relaxed)) {
             std::this_thread::sleep_for(100ms);
         }
+
         spdlog::info("Stopping gRPC server");
-        server_->Shutdown(std::chrono::system_clock::now() + 3s);
-        server_->Wait();
+
+        server->Shutdown(std::chrono::system_clock::now() + 3s);
+        server->Wait();
     }
 
 } // namespace krypton::server

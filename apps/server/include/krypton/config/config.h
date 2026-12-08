@@ -1,5 +1,5 @@
-#ifndef KRYPTON_CONFIG_H
-#define KRYPTON_CONFIG_H
+#ifndef KRYPTON_SERVER_CONFIG_H
+#define KRYPTON_SERVER_CONFIG_H
 
 #include <cstdint>
 #include <filesystem>
@@ -52,4 +52,4 @@ namespace krypton::server::config {
 
 } // namespace krypton::server::config
 
-#endif //KRYPTON_CONFIG_H
+#endif //KRYPTON_SERVER_CONFIG_H

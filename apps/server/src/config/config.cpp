@@ -8,7 +8,8 @@
 #include <stdexcept>
 
 
-namespace krypton::server::config {
+namespace krypton::server {
+
     namespace {
         auto ReadFile(
             const std::filesystem::path &path
@@ -99,6 +100,7 @@ namespace krypton::server::config {
                 value = override_value;
             }
         }
+
     } // namespace
 
     auto YamlConfigLoader::Load(
@@ -140,4 +142,4 @@ namespace krypton::server::config {
         return config;
     }
 
-} // namespace krypton::server::config
+} // namespace krypton::server

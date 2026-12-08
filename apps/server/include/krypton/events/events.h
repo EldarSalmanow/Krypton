@@ -1,40 +1,24 @@
-#ifndef KRYPTON_EVENT_SUBSCRIPTIONS_H
-#define KRYPTON_EVENT_SUBSCRIPTIONS_H
+#ifndef KRYPTON_EVENTS_H
+#define KRYPTON_EVENTS_H
 
-#include <krypton/server/models.h>
+#include <chat.pb.h>
+#include <krypton/config/config.h>
 
+#include <chrono>
 #include <deque>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <unordered_map>
-#include <variant>
 
 
 namespace krypton::server::events {
 
-    struct ContactEvent {
-        enum class Type { RequestReceived, RequestAccepted, RequestRejected, ContactRemoved };
-
-        Type type;
-        User user;
-        std::string request_id;
-    };
-
-    struct ChatEvent {
-        enum class Type { Created, Closed, PeerJoined, PeerLeft };
-
-        Type type;
-        ChatRoom room;
-    };
-
-    struct DhEvent {
-        DhHandshakePacket packet;
+    struct ControlEvent {
+        api::v1::ServerEvent message;
         std::string sender_connection_id;
         std::string recipient_connection_id;
     };
-
-    using ControlEvent = std::variant<ContactEvent, ChatEvent, DhEvent>;
 
     class EventQueue {
     public:
@@ -55,10 +39,21 @@ namespace krypton::server::events {
         auto Subscribe(
             const std::string &user_id
         ) -> std::shared_ptr<EventQueue>;
+
         auto Send(
             const std::string &user_id,
             ControlEvent event
         ) -> bool;
+
+        auto ContactsChanged(
+            const std::string &user_id
+        ) -> void;
+
+        auto ChatChanged(
+            const std::string &user_id,
+            const std::string &chat_id,
+            api::v1::ChatLifecycleEvent::Type type
+        ) -> void;
 
     private:
         std::mutex mutex_;
@@ -67,4 +62,4 @@ namespace krypton::server::events {
 
 } // namespace krypton::server::events
 
-#endif //KRYPTON_EVENT_SUBSCRIPTIONS_H
+#endif //KRYPTON_EVENTS_H

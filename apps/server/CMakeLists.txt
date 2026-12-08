@@ -11,7 +11,7 @@ configure_file(
 
 add_executable(krypton_server
         main.cpp
-        src/application.cpp
+        src/server/application.cpp
         src/config/command_line.cpp
         src/config/config.cpp
         src/events/event_subscriptions.cpp

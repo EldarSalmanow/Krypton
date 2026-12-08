@@ -1,4 +1,4 @@
-#include <krypton/events/event_subscriptions.h>
+#include <krypton/events/events.h>
 #include <krypton/server/error.h>
 
 #include <utility>
@@ -66,6 +66,25 @@ namespace krypton::server::events {
             }
         }
         return subscription->Push(std::move(event));
+    }
+
+    auto EventSubscriptions::ContactsChanged(
+        const std::string &user_id
+    ) -> void {
+        api::v1::ServerEvent event;
+        event.mutable_contacts_changed();
+        Send(user_id, {std::move(event), {}, {}});
+    }
+
+    auto EventSubscriptions::ChatChanged(
+        const std::string &user_id,
+        const std::string &chat_id,
+        api::v1::ChatLifecycleEvent::Type type
+    ) -> void {
+        api::v1::ServerEvent event;
+        event.mutable_chat_event()->set_chat_id(chat_id);
+        event.mutable_chat_event()->set_type(type);
+        Send(user_id, {std::move(event), {}, {}});
     }
 
 } // namespace krypton::server::events

@@ -1,11 +1,10 @@
-#ifndef KRYPTON_POSTGRES_STORAGE_H
-#define KRYPTON_POSTGRES_STORAGE_H
+#ifndef KRYPTON_SERVER_POSTGRES_STORAGE_H
+#define KRYPTON_SERVER_POSTGRES_STORAGE_H
 
 #include <krypton/storage/storage.h>
 
 #include <pqxx/pqxx>
 
-#include <cstddef>
 #include <string>
 
 
@@ -30,4 +29,4 @@ namespace krypton::server::storage {
 
 } // namespace krypton::server::storage
 
-#endif //KRYPTON_POSTGRES_STORAGE_H
+#endif //KRYPTON_SERVER_POSTGRES_STORAGE_H

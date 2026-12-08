@@ -1,5 +1,4 @@
 #include <krypton/services/auth_service.h>
-#include <krypton/core/random.h>
 #include <krypton/repositories/user_repository.h>
 #include <krypton/server/validation.h>
 
@@ -14,6 +13,7 @@ namespace krypton::server::services {
         ) -> bool {
             return !password.empty() && password.size() <= 1024;
         }
+
     } // namespace
 
     AuthService::AuthService(
@@ -21,8 +21,11 @@ namespace krypton::server::services {
         std::shared_ptr<repositories::UserRepository> users,
         std::shared_ptr<core::IHasher> hasher,
         std::shared_ptr<events::EventSubscriptions> events
-    ) : config_(config), users_(std::move(users)), hasher_(std::move(hasher)),
-        events_(std::move(events)), dummy_hash_(hasher_->Hash(core::GenerateToken())) {}
+    ) : config_(config),
+        users_(std::move(users)),
+        hasher_(std::move(hasher)),
+        events_(std::move(events)),
+        dummy_hash_(hasher_->Hash(core::GenerateToken())) {}
 
     auto AuthService::Register(
         const std::string &login,
@@ -31,12 +34,16 @@ namespace krypton::server::services {
         if (!IsValidLogin(login) || !ValidPassword(password)) {
             throw Error(ErrorCode::InvalidArgument, "Invalid login or password");
         }
-        auto token = core::GenerateToken();
+
+        const auto token = core::GenerateToken();
         const auto digest = core::Sha256Hex(token);
         const auto hash = hasher_->Hash(password);
+        const auto user = users_->Register(login, hash, digest, config_.token_ttl_minutes);
 
-        auto user = users_->Register(login, hash, digest, config_.token_ttl_minutes);
-        return { std::move(user), std::move(token) };
+        return AuthResult {
+            .user = user,
+            .access_token = token
+        };
     }
 
     auto AuthService::Login(
@@ -46,18 +53,26 @@ namespace krypton::server::services {
         if (!IsValidLogin(login) || !ValidPassword(password)) {
             throw Error(ErrorCode::Unauthenticated, "Invalid login or password");
         }
+
         auto credentials = users_->FindCredentials(login);
+
         const auto &hash = credentials ? credentials->password_hash : dummy_hash_;
+
         if (!hasher_->Verify(password, hash) || !credentials) {
             throw Error(ErrorCode::Unauthenticated, "Invalid login or password");
         }
 
-        auto user = std::move(credentials->user);
-        auto token = core::GenerateToken();
+        const auto user = std::move(credentials->user);
+        const auto token = core::GenerateToken();
         const auto digest = core::Sha256Hex(token);
         const auto rooms = users_->ReplaceSession(user.id, digest, config_.token_ttl_minutes);
+
         ReportDisconnects(user.id, rooms);
-        return { std::move(user), std::move(token) };
+
+        return AuthResult {
+            .user = user,
+            .access_token = token
+        };
     }
 
     auto AuthService::Authenticate(
@@ -66,17 +81,21 @@ namespace krypton::server::services {
         if (token.size() != 64 || token.find_first_not_of(HEX) != token.npos) {
             throw Error(ErrorCode::Unauthenticated, "Invalid bearer token");
         }
-        auto session = users_->FindSession(core::Sha256Hex(token));
+
+        const auto session = users_->FindSession(core::Sha256Hex(token));
+
         if (!session) {
             throw Error(ErrorCode::Unauthenticated, "Session expired or revoked");
         }
-        return std::move(*session);
+
+        return *session;
     }
 
     auto AuthService::Logout(
         const Session &session
     ) -> void {
         const auto rooms = users_->RevokeSession(session.token_digest);
+
         ReportDisconnects(session.user.id, rooms);
     }
 
@@ -85,7 +104,7 @@ namespace krypton::server::services {
         const std::vector<ChatRoom> &rooms
     ) -> void {
         for (const auto &room : rooms) {
-            events_->Send(room.Other(user_id).user.id, events::ChatEvent{events::ChatEvent::Type::PeerLeft, room});
+            events_->ChatChanged(room.Other(user_id).user.id, room.id, api::v1::ChatLifecycleEvent::PEER_LEFT);
         }
     }
 

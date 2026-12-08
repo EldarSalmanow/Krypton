@@ -1,7 +1,8 @@
 #ifndef KRYPTON_SERVER_MODELS_H
 #define KRYPTON_SERVER_MODELS_H
 
-#include <cstdint>
+#include <krypton/core/symmetric/cipher_settings.h>
+
 #include <string>
 
 
@@ -35,27 +36,19 @@ namespace krypton::server {
         }
     };
 
-    enum class CipherAlgorithm { MacGuffin = 1, RC6 };
-    enum class CipherMode { ECB = 1, CBC, PCBC, CFB, OFB, CTR, RandomDelta };
-    enum class PaddingMode { Zeros = 1, AnsiX923, Pkcs7, Iso10126 };
-
-    struct CipherSettings {
-        CipherAlgorithm algorithm;
-        CipherMode mode;
-        PaddingMode padding;
-    };
-
     struct ChatParticipant {
         User user;
         std::string connection_id;
         std::string session_digest;
     };
 
+    enum class PresenceChange { Join, Leave, LeaveBoth };
+
     struct ChatRoom {
         std::string id;
         ChatParticipant creator;
         ChatParticipant peer;
-        CipherSettings cipher;
+        core::CipherSettings cipher;
         bool closed;
 
         auto Participant(
@@ -69,26 +62,18 @@ namespace krypton::server {
         ) const -> const ChatParticipant & {
             return creator.user.id == user_id ? peer : creator;
         }
+
+        auto IsConnected(
+            const Session &session
+        ) const -> bool {
+            return !closed && Participant(session.user.id).session_digest == session.token_digest;
+        }
     };
 
-    struct DhHandshakePacket {
-        std::string chat_id;
-        std::string p;
-        std::string g;
-        std::string public_key;
-    };
-
-    enum class TransferState { Data, Completed, Aborted };
-
-    struct CipherFragment {
-        std::string chat_id;
-        std::string transfer_id;
-        std::uint64_t chunk_index;
-        std::uint64_t total_chunks;
-        std::string iv;
-        std::string ciphertext;
-        TransferState state;
-    };
+    struct ChatPeer {
+    std::string chat_id;
+    std::string peer_id;
+};
 
 } // namespace krypton::server
 
