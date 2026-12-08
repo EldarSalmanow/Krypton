@@ -4,14 +4,18 @@ package krypton.api.v1;
 import "auth.proto";
 
 service ContactService {
-  rpc SendContactRequest (ContactTargetRequest) returns (Empty);
+  rpc SendContactRequest (ContactLoginRequest) returns (Empty);
   rpc RespondContactRequest (RespondRequest) returns (Empty);
-  rpc RemoveContact (ContactTargetRequest) returns (Empty);
+  rpc RemoveContact (ContactIdRequest) returns (Empty);
   rpc GetContactsSnapshot (Empty) returns (ContactsSnapshotResponse);
 }
 
-message ContactTargetRequest {
-  string target_login_or_id = 1;
+message ContactLoginRequest {
+  string login = 1;
+}
+
+message ContactIdRequest {
+  string user_id = 1;
 }
 
 message RespondRequest {
@@ -26,8 +30,7 @@ message ContactInfo {
 
 message IncomingContactRequest {
   string request_id = 1;
-  string from_user_id = 2;
-  string from_login = 3;
+  string from_login = 2;
 }
 
 message ContactsSnapshotResponse {

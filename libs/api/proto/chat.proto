@@ -8,14 +8,14 @@ service ChatService {
   rpc CreateChat (CreateChatRequest) returns (ChatSessionInfo);
   rpc CloseChat (ChatIdRequest) returns (Empty);
   rpc JoinChat (ChatIdRequest) returns (Empty);
-  rpc LeaveChat (ChatIdRequest) returns (Empty);
+  rpc LeaveChat (LeaveChatRequest) returns (Empty);
   rpc GetActiveChats (Empty) returns (ActiveChatsResponse);
 
   // --- Обмен ключами Диффи-Хеллмана (Unary -> Broker -> Stream) ---
-  rpc SendDhParameters (DhPayload) returns (Empty);
+  rpc SendPublicKey (DhPublicKey) returns (Empty);
 
   // --- Передача зашифрованных фрагментов (Client-Streaming для ProgressBar & Cancel) ---
-  rpc UploadCipherStream (stream CipherFragment) returns (UploadAck);
+  rpc UploadCipherStream (stream CipherFragment) returns (Empty);
 
   // --- Фоновое получение сообщений и событий (Server-Streaming из RabbitMQ) ---
   rpc SubscribeEvents (Empty) returns (stream ServerEvent);
@@ -40,42 +40,46 @@ enum CipherMode {
 
 enum PaddingMode {
   PADDING_UNSPECIFIED = 0;
-  PADDING_ZEROS = 1;
-  PADDING_ANSI_X923 = 2;
+  PADDING_ANSI_X923 = 1;
+  PADDING_ISO_10126 = 2;
   PADDING_PKCS7 = 3;
-  PADDING_ISO_10126 = 4;
+  PADDING_ZEROS = 4;
+}
+
+message CipherSettings {
+  CipherAlgorithm algorithm = 1;
+  CipherMode mode = 2;
+  PaddingMode padding = 3;
 }
 
 message CreateChatRequest {
   string peer_user_id = 1;
-  CipherAlgorithm algorithm = 2;
-  CipherMode mode = 3;
-  PaddingMode padding = 4;
+  CipherSettings cipher = 2;
 }
 
 message ChatIdRequest {
   string chat_id = 1;
 }
 
+message LeaveChatRequest {
+  string chat_id = 1;
+  bool both = 2;
+}
+
 message ChatSessionInfo {
   string chat_id = 1;
-  string peer_user_id = 2;
-  string peer_login = 3;
-  CipherAlgorithm algorithm = 4;
-  CipherMode mode = 5;
-  PaddingMode padding = 6;
-  bool is_connected = 7;
+  string peer_login = 2;
+  CipherSettings cipher = 3;
+  bool is_connected = 4;
 }
 
 message ActiveChatsResponse {
   repeated ChatSessionInfo chats = 1;
 }
 
-message DhPayload {
+message DhPublicKey {
   string chat_id = 1;
-  bytes p = 2;          // Может быть пустым, если используется фиксированная группа
-  bytes g = 3;
-  bytes public_key = 4; // A или B в big-endian байтах
+  bytes public_key = 2;
 }
 
 enum TransferState {
@@ -94,24 +98,6 @@ message CipherFragment {
   uint64 total_chunks = 7;  // Оценка для расчёта ProgressBar на стороне получателя
 }
 
-message UploadAck {
-  string transfer_id = 1;
-  bool accepted = 2;
-}
-
-message ContactEvent {
-  enum Type {
-    REQUEST_RECEIVED = 0;
-    REQUEST_ACCEPTED = 1;
-    REQUEST_REJECTED = 2;
-    CONTACT_REMOVED = 3;
-  }
-  Type type = 1;
-  string user_id = 2;
-  string login = 3;
-  string request_id = 4;
-}
-
 message ChatLifecycleEvent {
   enum Type {
     CHAT_CREATED = 0;
@@ -120,15 +106,15 @@ message ChatLifecycleEvent {
     PEER_LEFT = 3;
   }
   Type type = 1;
-  ChatSessionInfo chat = 2;
+  string chat_id = 2;
 }
 
 // Единая обёртка всего, что сервер пушит клиенту в фоновом потоке
 message ServerEvent {
   oneof payload {
-    ContactEvent contact_event = 1;
+    Empty contacts_changed = 1;
     ChatLifecycleEvent chat_event = 2;
-    DhPayload dh_payload = 3;
+    DhPublicKey dh_key = 3;
     CipherFragment cipher_fragment = 4;
   }
 }
