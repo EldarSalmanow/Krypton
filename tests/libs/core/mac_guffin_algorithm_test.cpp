@@ -2,7 +2,7 @@
 // Created by eldar on 21.11.2026.
 //
 
-#include <krypton/core/mac_guffin_algorithm.h>
+#include <krypton/core/symmetric/algorithms/mac_guffin_algorithm.h>
 
 #include <gtest/gtest.h>
 

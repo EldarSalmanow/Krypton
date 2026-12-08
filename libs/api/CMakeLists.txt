@@ -1,54 +1,51 @@
-find_program(gRPC_CPP_PLUGIN_EXECUTABLE grpc_cpp_plugin)
-find_program(PROTOC_EXECUTABLE protoc)
+if(NOT gRPC_CPP_PLUGIN_EXECUTABLE AND TARGET gRPC::grpc_cpp_plugin)
+    set(gRPC_CPP_PLUGIN_EXECUTABLE "$<TARGET_FILE:gRPC::grpc_cpp_plugin>")
+endif()
+if(NOT PROTOC_EXECUTABLE AND TARGET protobuf::protoc)
+    set(PROTOC_EXECUTABLE "$<TARGET_FILE:protobuf::protoc>")
+endif()
+find_program(gRPC_CPP_PLUGIN_EXECUTABLE grpc_cpp_plugin REQUIRED)
+find_program(PROTOC_EXECUTABLE protoc REQUIRED)
 
-set(PROTO_FILES
-        proto/auth.proto
-        proto/chat.proto
-        proto/contacts.proto
-)
+set(GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+file(MAKE_DIRECTORY "${GENERATED_DIR}")
 
-set(PROTO_SOURCES "")
-set(PROTO_HEADERS "")
-
-foreach(FILE_ ${PROTO_FILES})
-    get_filename_component(FILE_WE ${FILE_} NAME_WE)
-
-    set(GENERATED_SOURCE
-            "${CMAKE_CURRENT_SOURCE_DIR}/generated/${FILE_WE}.pb.cc"
-            "${CMAKE_CURRENT_SOURCE_DIR}/generated/${FILE_WE}.grpc.pb.cc"
-    )
-    set(GENERATED_HEADER
-            "${CMAKE_CURRENT_SOURCE_DIR}/generated/${FILE_WE}.pb.h"
-            "${CMAKE_CURRENT_SOURCE_DIR}/generated/${FILE_WE}.grpc.pb.h"
-    )
-
-    list(APPEND PROTO_SOURCES ${GENERATED_SOURCE})
-    list(APPEND PROTO_HEADERS ${GENERATED_HEADER})
-
-    add_custom_command(
-            OUTPUT ${GENERATED_SOURCE} ${GENERATED_HEADER}
-            COMMAND ${PROTOC_EXECUTABLE}
-            ARGS --grpc_out=${CMAKE_CURRENT_SOURCE_DIR}/generated
-            --cpp_out=${CMAKE_CURRENT_SOURCE_DIR}/generated
-            --plugin=protoc-gen-grpc=${gRPC_CPP_PLUGIN_EXECUTABLE}
-            -I ${CMAKE_CURRENT_SOURCE_DIR}/proto
-            ${CMAKE_CURRENT_SOURCE_DIR}/${FILE_}
-            DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/${FILE_}
+foreach(NAME auth chat contacts)
+    list(APPEND PROTO_FILES "${CMAKE_CURRENT_SOURCE_DIR}/proto/${NAME}.proto")
+    list(APPEND PROTO_OUTPUTS
+            "${GENERATED_DIR}/${NAME}.pb.cc"
+            "${GENERATED_DIR}/${NAME}.pb.h"
+            "${GENERATED_DIR}/${NAME}.grpc.pb.cc"
+            "${GENERATED_DIR}/${NAME}.grpc.pb.h"
     )
 endforeach()
 
+add_custom_command(
+        OUTPUT ${PROTO_OUTPUTS}
+        COMMAND "${PROTOC_EXECUTABLE}"
+        --grpc_out=${GENERATED_DIR}
+        --cpp_out=${GENERATED_DIR}
+        --plugin=protoc-gen-grpc=${gRPC_CPP_PLUGIN_EXECUTABLE}
+        -I ${CMAKE_CURRENT_SOURCE_DIR}/proto
+        ${PROTO_FILES}
+        DEPENDS ${PROTO_FILES}
+        VERBATIM
+)
+
 add_library(krypton_api STATIC
-        ${PROTO_SOURCES}
-        ${PROTO_HEADERS}
+        src/chat.cpp
+        ${PROTO_OUTPUTS}
 )
 
 target_link_libraries(krypton_api PUBLIC
+        Krypton::Core
         gRPC::grpc++
         protobuf::libprotobuf
 )
 
 target_include_directories(krypton_api PUBLIC
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/generated>
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<BUILD_INTERFACE:${GENERATED_DIR}>
 )
 
 add_library(Krypton::API ALIAS krypton_api)

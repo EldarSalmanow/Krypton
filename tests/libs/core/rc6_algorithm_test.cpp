@@ -2,7 +2,7 @@
 // Created by eldar on 21.11.2026.
 //
 
-#include <krypton/core/rc6_algorithm.h>
+#include <krypton/core/symmetric/algorithms/rc6_algorithm.h>
 
 #include <gtest/gtest.h>
 
