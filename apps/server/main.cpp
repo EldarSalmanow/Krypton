@@ -5,10 +5,11 @@
  * events/events.h + events.cpp
  * events/message_broker.h + message_broker.cpp
  *
- * repositories/chat_repository.h + chat_repository.cpp
- * repositories/contact_repository.h + contact_repository.cpp
- * repositories/repository.h
- * repositories/user_repository.h + user_repository.cpp
+ * repositories/chat_repository.h (PASS) + chat_repository.cpp (PASS)
+ * repositories/contact_repository.h (PASS) + contact_repository.cpp (PASS)
+ * repositories/models.h (PASS)
+ * repositories/repository.h (PASS)
+ * repositories/user_repository.h (PASS) + user_repository.cpp (PASS)
  *
  * rpc/auth_endpoint.h (PASS) + auth_endpoint.cpp (PASS)
  * rpc/chat_endpoint.h (PASS) + chat_endpoint.cpp (PASS)
@@ -17,9 +18,7 @@
  *
  * server/application.h (PASS) + application.cpp (PASS)
  * server/error.h
- * server/models.h
  * server/options.h (PASS) + options.cpp (PASS)
- * server/validation.h
  *
  * services/auth_service.h + auth_service.cpp
  * services/chat_service.h + chat_service.cpp
