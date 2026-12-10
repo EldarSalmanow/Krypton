@@ -30,5 +30,10 @@ add_subdirectory(libs/core)
 add_subdirectory(libs/api)
 add_subdirectory(apps/server)
 
+option(KRYPTON_BUILD_CLIENT "Build the Qt client" ON)
+if(KRYPTON_BUILD_CLIENT)
+    add_subdirectory(apps/client)
+endif()
+
 enable_testing()
 add_subdirectory(tests)

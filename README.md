@@ -20,7 +20,15 @@ docker compose up -d --wait
 
 The server listens at `127.0.0.1:50051` and creates its tables in PostgreSQL on startup.
 
-The launch script accepts `-Executable` for a binary built in another directory.
+Build the `krypton_client` target in CLion with a profile that points `Qt6_ROOT` to your Qt 6.5+ installation. Set the Qt `bin` directory in the profile's Qt settings for running the client on Windows. For a server-only profile, set `-DKRYPTON_BUILD_CLIENT=OFF`.
+
+With the server running, launch the built client from the project root.
+
+```powershell
+.\scripts\run_client.ps1
+```
+
+Both scripts accept `-Executable` for a binary built in another directory. The client script accepts `-QtDirectory` for a different Qt installation.
 
 The Compose services listen on localhost. PostgreSQL uses port `5433`. RabbitMQ uses AMQP port `5672` and exposes the management console on `http://127.0.0.1:15672`. Both use `krypton` / `krypton_dev` for local development.
 
