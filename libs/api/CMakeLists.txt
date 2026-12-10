@@ -28,9 +28,11 @@ add_custom_command(
         --grpc_out=${GENERATED_DIR}
         --cpp_out=${GENERATED_DIR}
         --plugin=protoc-gen-grpc=${gRPC_CPP_PLUGIN_EXECUTABLE}
-        -I ${CMAKE_CURRENT_SOURCE_DIR}/proto
+        -I "${CMAKE_CURRENT_SOURCE_DIR}/proto"
+        "-I$<JOIN:$<TARGET_PROPERTY:protobuf::libprotobuf,INTERFACE_INCLUDE_DIRECTORIES>,;-I>"
         ${PROTO_FILES}
         DEPENDS ${PROTO_FILES}
+        COMMAND_EXPAND_LISTS
         VERBATIM
 )
 

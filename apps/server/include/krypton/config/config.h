@@ -35,7 +35,6 @@ namespace krypton::server::config {
     };
 
     struct ApplicationConfig {
-        std::string environment;
         BrokerConfig broker;
         DatabaseConfig database;
         NetworkConfig network;

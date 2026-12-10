@@ -1,6 +1,8 @@
 #ifndef KRYPTON_SERVER_MESSAGE_BROKER_H
 #define KRYPTON_SERVER_MESSAGE_BROKER_H
 
+#include <krypton/config/config.h>
+
 #include <chrono>
 #include <cstdint>
 #include <memory>
@@ -44,10 +46,7 @@ namespace krypton::server::events {
             std::uint64_t tag
         ) -> void = 0;
 
-        virtual auto Reject(
-            std::uint64_t tag,
-            bool requeue = false
-        ) -> void = 0;
+        virtual auto Reject(std::uint64_t tag) -> void = 0;
     };
 
     class IMessageBroker {
@@ -64,20 +63,15 @@ namespace krypton::server::events {
         ) -> std::unique_ptr<IMessageConsumer> = 0;
     };
 
-    class RabbitBroker : public IMessageBroker {
+    class RabbitBroker final : public IMessageBroker {
     public:
         explicit RabbitBroker(
             config::BrokerConfig config
         );
 
     public:
-        auto OpenPublisher(
-            const std::string &recipient_id
-        ) -> std::unique_ptr<IPublisher> override;
-
-        auto OpenConsumer(
-            const std::string &recipient_id
-        ) -> std::unique_ptr<IConsumer> override;
+        auto OpenProducer(std::string_view queue) -> std::unique_ptr<IMessageProducer> override;
+        auto OpenConsumer(std::string_view queue) -> std::unique_ptr<IMessageConsumer> override;
 
     private:
         config::BrokerConfig config_;

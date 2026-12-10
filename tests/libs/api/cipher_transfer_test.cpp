@@ -1,4 +1,5 @@
-#include <krypton/api/chat.h>
+#include <krypton/api/protocol.h>
+#include <krypton/api/transfer.h>
 
 #include <gtest/gtest.h>
 
@@ -15,17 +16,17 @@ namespace krypton::api {
         ASSERT_EQ(fragments.size(), 2);
 
         TransferSequence upload(fragments.front(), packet.iv.size());
-        CipherDownload download(fragments.front());
+        FragmentAssembler download(fragments.front(), packet.iv.size());
         EXPECT_FALSE(download.Push(fragments.back()));
         ASSERT_TRUE(download.Push(fragments.front()));
         ASSERT_TRUE(upload.Push(fragments.front()));
-        EXPECT_FALSE(download.Push(upload.Terminal(v1::TRANSFER_COMPLETED)));
+        EXPECT_FALSE(download.Push(upload.MakeTerminal(v1::TRANSFER_COMPLETED)));
         ASSERT_TRUE(upload.Push(fragments.back()));
         ASSERT_TRUE(download.Push(fragments.back()));
-        ASSERT_TRUE(download.Push(upload.Terminal(v1::TRANSFER_COMPLETED)));
-        EXPECT_EQ(download.Sequence().State(), v1::TRANSFER_COMPLETED);
+        ASSERT_TRUE(download.Push(upload.MakeTerminal(v1::TRANSFER_COMPLETED)));
+        EXPECT_EQ(download.State(), v1::TRANSFER_COMPLETED);
 
-        const auto assembled = std::move(download).Packet();
+        const auto assembled = std::move(download).TakePacket();
         EXPECT_EQ(assembled.iv, packet.iv);
         EXPECT_EQ(assembled.ciphertext, packet.ciphertext);
     }
@@ -41,7 +42,7 @@ namespace krypton::api {
         ASSERT_TRUE(upload.Push(data));
         data.set_chunk_index(1);
         EXPECT_FALSE(upload.Push(data));
-        ASSERT_TRUE(upload.Push(upload.Terminal(v1::TRANSFER_ABORTED)));
+        ASSERT_TRUE(upload.Push(upload.MakeTerminal(v1::TRANSFER_ABORTED)));
         data.clear_iv();
         EXPECT_FALSE(upload.Push(data));
     }

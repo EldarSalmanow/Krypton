@@ -11,42 +11,42 @@ namespace krypton::server::rpc {
     ) : contacts_(std::move(contacts)),
         auth_(std::move(auth)) {}
 
-    auto ContactEndpoint::SendContactRequest(
+    auto ContactEndpoint::CreateInvite(
         grpc::ServerContext *context,
-        const api::v1::ContactLoginRequest *request,
-        api::v1::Empty *
+        const api::v1::CreateInviteRequest *request,
+        google::protobuf::Empty *
     ) -> grpc::Status {
-        return RunAuthorized("SendContactRequest", *context, *auth_, [&] (const AuthContext &auth_context) {
-            contacts_->Request(auth_context.session.user, request->login());
+        return RunAuthorized("CreateInvite", *context, *auth_, [&] (const AuthContext &auth_context) {
+            contacts_->CreateInvite(auth_context.session.user, request->login());
         });
     }
 
-    auto ContactEndpoint::RespondContactRequest(
+    auto ContactEndpoint::RespondToInvite(
         grpc::ServerContext *context,
-        const api::v1::RespondRequest *request,
-        api::v1::Empty *
+        const api::v1::RespondToInviteRequest *request,
+        google::protobuf::Empty *
     ) -> grpc::Status {
-        return RunAuthorized("RespondContactRequest", *context, *auth_, [&] (const AuthContext &auth_context) {
-            contacts_->Respond(auth_context.session.user, request->request_id(), request->accept());
+        return RunAuthorized("RespondToInvite", *context, *auth_, [&] (const AuthContext &auth_context) {
+            contacts_->RespondToInvite(auth_context.session.user, request->invite_id(), request->accept());
         });
     }
 
-    auto ContactEndpoint::RemoveContact(
+    auto ContactEndpoint::DeleteContact(
         grpc::ServerContext *context,
-        const api::v1::ContactIdRequest *request,
-        api::v1::Empty *
+        const api::v1::DeleteContactRequest *request,
+        google::protobuf::Empty *
     ) -> grpc::Status {
-        return RunAuthorized("RemoveContact", *context, *auth_, [&] (const AuthContext &auth_context) {
-            contacts_->Remove(auth_context.session.user, request->user_id());
+        return RunAuthorized("DeleteContact", *context, *auth_, [&] (const AuthContext &auth_context) {
+            contacts_->Delete(auth_context.session.user, request->user_id());
         });
     }
 
-    auto ContactEndpoint::GetContactsSnapshot(
+    auto ContactEndpoint::ListContacts(
         grpc::ServerContext *context,
-        const api::v1::Empty *,
-        api::v1::ContactsSnapshotResponse *response
+        const google::protobuf::Empty *,
+        api::v1::ListContactsResponse *response
     ) -> grpc::Status {
-        return RunAuthorized("GetContactsSnapshot", *context, *auth_, [&] (const AuthContext &auth_context) {
+        return RunAuthorized("ListContacts", *context, *auth_, [&] (const AuthContext &auth_context) {
             for (const auto &relation : contacts_->List(auth_context.session.user)) {
                 if (relation.accepted) {
                     const auto &[id, login] = relation.Peer(auth_context.session.user.id);
@@ -55,9 +55,9 @@ namespace krypton::server::rpc {
                     contact->set_user_id(id);
                     contact->set_login(login);
                 } else {
-                    auto *incoming = response->add_incoming_requests();
+                    auto *incoming = response->add_invites();
 
-                    incoming->set_request_id(relation.request_id);
+                    incoming->set_id(relation.request_id);
                     incoming->set_from_login(relation.requester.login);
                 }
             }

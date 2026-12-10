@@ -12,17 +12,17 @@ configure_file(
 add_executable(krypton_server
         main.cpp
         src/server/application.cpp
-        src/config/command_line.cpp
+        src/server/options.cpp
         src/config/config.cpp
         src/events/event_subscriptions.cpp
-        src/events/rabbit_broker.cpp
+        src/events/message_broker.cpp
         src/repositories/chat_repository.cpp
         src/repositories/contact_repository.cpp
         src/repositories/user_repository.cpp
         src/rpc/auth_endpoint.cpp
         src/rpc/chat_endpoint.cpp
         src/rpc/contact_endpoint.cpp
-        src/rpc/request.cpp
+        src/rpc/middlewares.cpp
         src/services/auth_service.cpp
         src/services/chat_service.cpp
         src/services/contact_service.cpp

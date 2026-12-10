@@ -3,7 +3,7 @@
 
 #include <krypton/services/auth_service.h>
 
-#include "auth.grpc.pb.h"
+#include <auth.grpc.pb.h>
 
 
 namespace krypton::server::rpc {
@@ -17,20 +17,20 @@ namespace krypton::server::rpc {
     public:
         auto Register(
             grpc::ServerContext *,
-            const api::v1::AuthRequest *,
+            const api::v1::RegisterRequest *,
             api::v1::AuthResponse *
         ) -> grpc::Status override;
 
         auto Login(
             grpc::ServerContext *,
-            const api::v1::AuthRequest *,
+            const api::v1::LoginRequest *,
             api::v1::AuthResponse *
         ) -> grpc::Status override;
 
         auto Logout(
             grpc::ServerContext *,
-            const api::v1::Empty *,
-            api::v1::Empty *
+            const google::protobuf::Empty *,
+            google::protobuf::Empty *
         ) -> grpc::Status override;
 
     private:

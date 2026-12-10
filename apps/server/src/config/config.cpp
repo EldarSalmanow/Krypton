@@ -8,7 +8,7 @@
 #include <stdexcept>
 
 
-namespace krypton::server {
+namespace krypton::server::config {
 
     namespace {
         auto ReadFile(
@@ -116,7 +116,6 @@ namespace krypton::server {
         const auto security = ReadSection(root, "security");
 
         ApplicationConfig config{
-            ReadValue<std::string>(root, "environment"),
             {
                 ReadValue<std::string>(broker, "host"),
                 static_cast<std::uint16_t>(ReadPositive(broker, "port", std::numeric_limits<std::uint16_t>::max())),
@@ -142,4 +141,4 @@ namespace krypton::server {
         return config;
     }
 
-} // namespace krypton::server
+} // namespace krypton::server::config

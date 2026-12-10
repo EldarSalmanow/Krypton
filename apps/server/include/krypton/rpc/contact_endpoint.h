@@ -3,7 +3,7 @@
 
 #include <krypton/services/contact_service.h>
 
-#include "contacts.grpc.pb.h"
+#include <contacts.grpc.pb.h>
 
 
 namespace krypton::server::services {
@@ -22,28 +22,28 @@ namespace krypton::server::rpc {
         );
 
     public:
-        auto SendContactRequest(
+        auto CreateInvite(
             grpc::ServerContext *,
-            const api::v1::ContactLoginRequest *,
-            api::v1::Empty *
+            const api::v1::CreateInviteRequest *,
+            google::protobuf::Empty *
         ) -> grpc::Status override;
 
-        auto RespondContactRequest(
+        auto RespondToInvite(
             grpc::ServerContext *,
-            const api::v1::RespondRequest *,
-            api::v1::Empty *
+            const api::v1::RespondToInviteRequest *,
+            google::protobuf::Empty *
         ) -> grpc::Status override;
 
-        auto RemoveContact(
+        auto DeleteContact(
             grpc::ServerContext *,
-            const api::v1::ContactIdRequest *,
-            api::v1::Empty *
+            const api::v1::DeleteContactRequest *,
+            google::protobuf::Empty *
         ) -> grpc::Status override;
 
-        auto GetContactsSnapshot(
+        auto ListContacts(
             grpc::ServerContext *,
-            const api::v1::Empty *,
-            api::v1::ContactsSnapshotResponse *
+            const google::protobuf::Empty *,
+            api::v1::ListContactsResponse *
         ) -> grpc::Status override;
 
     private:

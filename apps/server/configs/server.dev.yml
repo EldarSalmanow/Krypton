@@ -1,5 +1,3 @@
-environment: development
-
 broker:
   username: krypton
   password: krypton_dev

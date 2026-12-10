@@ -1,5 +1,5 @@
-#ifndef KRYPTON_CHAT_REPOSITORY_H
-#define KRYPTON_CHAT_REPOSITORY_H
+#ifndef KRYPTON_SERVER_CHAT_REPOSITORY_H
+#define KRYPTON_SERVER_CHAT_REPOSITORY_H
 
 #include <krypton/repositories/models.h>
 #include <krypton/repositories/repository.h>
@@ -20,7 +20,7 @@ namespace krypton::server::repositories {
         auto Create(
             const User &user,
             const std::string &peer_id,
-            api::v1::CipherSettings cipher
+            const api::v1::CipherSettings &cipher
         ) -> ChatRoom;
 
         auto Close(
@@ -46,4 +46,4 @@ namespace krypton::server::repositories {
 
 } // namespace krypton::server::repositories
 
-#endif //KRYPTON_CHAT_REPOSITORY_H
+#endif //KRYPTON_SERVER_CHAT_REPOSITORY_H

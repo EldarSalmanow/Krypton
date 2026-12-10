@@ -36,7 +36,10 @@ namespace krypton::server::repositories {
 
         auto LoadChat(pqxx::work &tx, const std::string &id) -> ChatRoom {
             return ReadRoom(
-                tx.exec("SELECT * FROM chat_details WHERE id = $1", pqxx::params{id}).one_row_ref()
+                tx.exec(
+                    R"sql(SELECT * FROM chat_details WHERE id = $1)sql",
+                    pqxx::params{id}
+                ).one_row_ref()
             );
         }
 
@@ -52,10 +55,15 @@ namespace krypton::server::repositories {
                 WHERE id = $1 AND $2 IN (creator_id, peer_id)
                 FOR UPDATE
             )sql", pqxx::params{id, user.id});
+
             if (rows.empty()) {
                 throw Error(ErrorCode::NotFound, "Chat not found");
             }
-            return {rows.front()[0].as<bool>(), rows.front()[1].as<std::string>()};
+
+            return {
+                .closed = rows.front()[0].as<bool>(),
+                .peer_id = rows.front()[1].as<std::string>()
+            };
         }
 
     } // namespace
@@ -77,6 +85,7 @@ namespace krypton::server::repositories {
                   AND accepted
                 FOR KEY SHARE
             )sql", pqxx::params{user.id, peer_id});
+
             if (contacts.empty()) {
                 throw Error(ErrorCode::FailedPrecondition, "A confirmed contact is required");
             }
@@ -91,20 +100,27 @@ namespace krypton::server::repositories {
                 static_cast<int>(cipher.mode()),
                 static_cast<int>(cipher.padding())
             });
+
             return LoadChat(tx, inserted.one_row_ref()[0].as<std::string>());
         });
     }
 
-    auto ChatRepository::Close(const User &user, const std::string &chat_id) -> std::optional<std::string> {
+    auto ChatRepository::Close(
+        const User &user,
+        const std::string &chat_id
+    ) -> std::optional<std::string> {
         return storage_->Transaction([&](pqxx::work &tx) -> std::optional<std::string> {
             const auto info = LockChat(tx, user, chat_id);
+
             if (info.closed) {
                 return std::nullopt;
             }
+
             tx.exec(
-                "UPDATE chats SET closed = true, creator_connection = NULL, peer_connection = NULL WHERE id = $1",
+                R"sql(UPDATE chats SET closed = true, creator_connection = NULL, peer_connection = NULL WHERE id = $1)sql",
                 pqxx::params{chat_id}
             );
+
             return info.peer_id;
         });
     }
@@ -120,6 +136,7 @@ namespace krypton::server::repositories {
                 WHERE token_digest = $1 AND user_id = $2 AND expires_at > clock_timestamp()
                 FOR KEY SHARE
             )sql", pqxx::params{session.token_digest, session.user.id});
+
             if (active.empty()) {
                 throw Error(ErrorCode::Unauthenticated, "Session expired or revoked");
             }
@@ -151,6 +168,7 @@ namespace krypton::server::repositories {
             if (changed.affected_rows() == 0) {
                 return std::nullopt;
             }
+
             return LoadChat(tx, chat_id);
         });
     }

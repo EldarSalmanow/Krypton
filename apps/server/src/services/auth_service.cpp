@@ -1,18 +1,13 @@
 #include <krypton/services/auth_service.h>
 #include <krypton/repositories/user_repository.h>
-#include <krypton/server/validation.h>
+#include <krypton/api/protocol.h>
+#include <krypton/server/error.h>
 
 
 namespace krypton::server::services {
 
     namespace {
         constexpr std::string_view HEX = "0123456789abcdef";
-
-        auto ValidPassword(
-            std::string_view password
-        ) -> bool {
-            return !password.empty() && password.size() <= 1024;
-        }
 
     } // namespace
 
@@ -31,7 +26,7 @@ namespace krypton::server::services {
         const std::string &login,
         const std::string &password
     ) -> AuthResult {
-        if (!IsValidLogin(login) || !ValidPassword(password)) {
+        if (!api::IsValidLogin(login) || !api::IsValidPassword(password)) {
             throw Error(ErrorCode::InvalidArgument, "Invalid login or password");
         }
 
@@ -50,7 +45,7 @@ namespace krypton::server::services {
         const std::string &login,
         const std::string &password
     ) -> AuthResult {
-        if (!IsValidLogin(login) || !ValidPassword(password)) {
+        if (!api::IsValidLogin(login) || !api::IsValidPassword(password)) {
             throw Error(ErrorCode::Unauthenticated, "Invalid login or password");
         }
 
@@ -67,7 +62,7 @@ namespace krypton::server::services {
         const auto digest = core::Sha256Hex(token);
         const auto rooms = users_->ReplaceSession(user.id, digest, config_.token_ttl_minutes);
 
-        ReportDisconnects(user.id, rooms);
+        ReportDisconnects(rooms);
 
         return AuthResult {
             .user = user,
@@ -96,15 +91,14 @@ namespace krypton::server::services {
     ) -> void {
         const auto rooms = users_->RevokeSession(session.token_digest);
 
-        ReportDisconnects(session.user.id, rooms);
+        ReportDisconnects(rooms);
     }
 
     auto AuthService::ReportDisconnects(
-        const std::string &user_id,
-        const std::vector<ChatRoom> &rooms
+        const std::vector<ChatPeer> &chats
     ) -> void {
-        for (const auto &room : rooms) {
-            events_->ChatChanged(room.Other(user_id).user.id, room.id, api::v1::ChatLifecycleEvent::PEER_LEFT);
+        for (const auto &[chat_id, peer_id] : chats) {
+            events_->ChatChanged(peer_id, chat_id, api::v1::ChatEvent::PEER_LEFT);
         }
     }
 

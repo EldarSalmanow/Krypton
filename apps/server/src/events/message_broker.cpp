@@ -210,7 +210,7 @@ namespace krypton::server::events {
                 const AmqpEnvelope envelope(&raw, amqp_destroy_envelope);
                 if (raw.message.body.len > MAX_BODY_BYTES) {
                     spdlog::warn("Dropping oversized RabbitMQ message ({} bytes)", raw.message.body.len);
-                    Reject(raw.delivery_tag, false);
+                    Reject(raw.delivery_tag);
                     return std::nullopt;
                 }
 
@@ -229,8 +229,8 @@ namespace krypton::server::events {
                 CheckStatus(amqp_basic_ack(conn_.get(), CHANNEL, tag, false), "Cannot acknowledge RabbitMQ message");
             }
 
-            auto Reject(std::uint64_t tag, bool requeue) -> void override {
-                CheckStatus(amqp_basic_reject(conn_.get(), CHANNEL, tag, requeue ? 1 : 0),
+            auto Reject(std::uint64_t tag) -> void override {
+                CheckStatus(amqp_basic_reject(conn_.get(), CHANNEL, tag, false),
                             "Cannot reject RabbitMQ message");
             }
 

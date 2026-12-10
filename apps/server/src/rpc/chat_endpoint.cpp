@@ -1,6 +1,5 @@
 #include <krypton/rpc/chat_endpoint.h>
 
-#include <krypton/api/chat.h>
 #include <krypton/rpc/middlewares.h>
 #include <krypton/server/error.h>
 
@@ -11,17 +10,17 @@ namespace krypton::server::rpc {
 
         using namespace std::chrono_literals;
 
-        // TODO: check
-        auto WriteRoom(
+        auto WriteChat(
             const ChatRoom &room,
             const Session &session,
-            api::v1::ChatSessionInfo &response
+            api::v1::Chat &response
         ) -> void {
             const auto &peer = room.Other(session.user.id).user;
-            response.set_chat_id(room.id);
+
+            response.set_id(room.id);
             response.set_peer_login(peer.login);
-            api::WriteCipherSettings(room.cipher, *response.mutable_cipher());
-            response.set_is_connected(room.IsConnected(session));
+            *response.mutable_cipher() = room.cipher;
+            response.set_connected(room.IsConnected(session));
         }
 
     } // namespace
@@ -35,35 +34,29 @@ namespace krypton::server::rpc {
     auto ChatEndpoint::CreateChat(
         grpc::ServerContext *context,
         const api::v1::CreateChatRequest *request,
-        api::v1::ChatSessionInfo *response
+        api::v1::Chat *response
     ) -> grpc::Status {
         return RunAuthorized("CreateChat", *context, *auth_, [&] (const AuthContext &auth_context) {
-            if (!request->has_cipher()) {
-                throw Error(ErrorCode::InvalidArgument, "Cipher settings are required");
-            }
+            const auto chat = chats_->Create(auth_context.session.user, request->peer_user_id(), request->cipher());
 
-            const auto cipher = api::ReadCipherSettings(request->cipher());
-
-            const auto chat = chats_->Create(auth_context.session.user, request->peer_user_id(), cipher);
-
-            WriteRoom(chat, auth_context.session, *response);
+            WriteChat(chat, auth_context.session, *response);
         });
     }
 
-    auto ChatEndpoint::CloseChat(
+    auto ChatEndpoint::DeleteChat(
         grpc::ServerContext *context,
-        const api::v1::ChatIdRequest *request,
-        api::v1::Empty *
+        const api::v1::DeleteChatRequest *request,
+        google::protobuf::Empty *
     ) -> grpc::Status {
-        return RunAuthorized("CloseChat", *context, *auth_, [&] (const AuthContext &auth_context) {
-            chats_->Close(auth_context.session.user, request->chat_id());
+        return RunAuthorized("DeleteChat", *context, *auth_, [&] (const AuthContext &auth_context) {
+            chats_->Delete(auth_context.session.user, request->chat_id());
         });
     }
 
     auto ChatEndpoint::JoinChat(
         grpc::ServerContext *context,
-        const api::v1::ChatIdRequest *request,
-        api::v1::Empty *
+        const api::v1::JoinChatRequest *request,
+        google::protobuf::Empty *
     ) -> grpc::Status {
         return RunAuthorized("JoinChat", *context, *auth_, [&](const AuthContext &auth_context) {
             chats_->SetConnected(auth_context.session, request->chat_id(), PresenceChange::Join);
@@ -73,7 +66,7 @@ namespace krypton::server::rpc {
     auto ChatEndpoint::LeaveChat(
         grpc::ServerContext *context,
         const api::v1::LeaveChatRequest *request,
-        api::v1::Empty *
+        google::protobuf::Empty *
     ) -> grpc::Status {
         return RunAuthorized("LeaveChat", *context, *auth_, [&] (const AuthContext &auth_context) {
             const auto change = request->both() ? PresenceChange::LeaveBoth : PresenceChange::Leave;
@@ -82,32 +75,32 @@ namespace krypton::server::rpc {
         });
     }
 
-    auto ChatEndpoint::GetActiveChats(
+    auto ChatEndpoint::ListChats(
         grpc::ServerContext *context,
-        const api::v1::Empty *,
-        api::v1::ActiveChatsResponse *response
+        const google::protobuf::Empty *,
+        api::v1::ListChatsResponse *response
     ) -> grpc::Status {
-        return RunAuthorized("GetActiveChats", *context, *auth_, [&] (const AuthContext &auth_context) {
+        return RunAuthorized("ListChats", *context, *auth_, [&] (const AuthContext &auth_context) {
             for (const auto &room : chats_->List(auth_context.session.user)) {
-                WriteRoom(room, auth_context.session, *response->add_chats());
+                WriteChat(room, auth_context.session, *response->add_chats());
             }
         });
     }
 
     auto ChatEndpoint::SendPublicKey(
         grpc::ServerContext *context,
-        const api::v1::DhPublicKey *request,
-        api::v1::Empty *
+        const api::v1::SendPublicKeyRequest *request,
+        google::protobuf::Empty *
     ) -> grpc::Status {
         return RunAuthorized("SendPublicKey", *context, *auth_, [&] (const AuthContext &auth_context) {
-            chats_->RelayDh(auth_context.session, *request);
+            chats_->SendPublicKey(auth_context.session, request->chat_id(), request->public_key());
         });
     }
 
     auto ChatEndpoint::UploadCipherStream(
         grpc::ServerContext *context,
         grpc::ServerReader<api::v1::CipherFragment> *reader,
-        api::v1::Empty *
+        google::protobuf::Empty *
     ) -> grpc::Status {
         return RunAuthorized("UploadCipherStream", *context, *auth_, [&] (AuthContext &auth_context) {
             api::v1::CipherFragment fragment;
@@ -118,29 +111,25 @@ namespace krypton::server::rpc {
                 throw Error(ErrorCode::InvalidArgument, "Transfer stream is empty");
             }
 
-            const auto chat_id = fragment.chat_id();
+            auto upload = chats_->OpenUpload(auth_context.Refresh(), fragment);
 
-            auto upload = chats_->OpenUpload(auth_context.session, fragment);
+            upload.Push(fragment);
 
-            do {
+            while (reader->Read(&fragment)) {
                 auth_context.Refresh();
 
-                const auto chat = chats_->ConnectedChat(auth_context.session, chat_id);
-
-                upload.Push(chat, fragment);
-            } while (reader->Read(&fragment));
+                upload.Push(fragment);
+            }
 
             auth_context.Refresh();
 
-            const auto chat = chats_->ConnectedChat(auth_context.session, chat_id);
-
-            upload.Finish(chat);
+            upload.Finish();
         });
     }
 
     auto ChatEndpoint::SubscribeEvents(
         grpc::ServerContext *context,
-        const api::v1::Empty *,
+        const google::protobuf::Empty *,
         grpc::ServerWriter<api::v1::ServerEvent> *writer
     ) -> grpc::Status {
         return RunAuthorized("SubscribeEvents", *context, *auth_, [&] (AuthContext &auth_context) {

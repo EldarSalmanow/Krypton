@@ -4,9 +4,6 @@
 #include <krypton/repositories/models.h>
 #include <krypton/repositories/repository.h>
 
-#include <optional>
-#include <vector>
-
 
 namespace krypton::server::repositories {
 
@@ -16,6 +13,7 @@ namespace krypton::server::repositories {
             std::shared_ptr<storage::IPostgresStorage> storage
         );
 
+    public:
         auto Register(
             const std::string &login,
             const std::string &password_hash,

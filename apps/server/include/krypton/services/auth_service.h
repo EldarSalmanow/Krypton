@@ -1,10 +1,11 @@
-#ifndef KRYPTON_AUTH_SERVICE_H
-#define KRYPTON_AUTH_SERVICE_H
+#ifndef KRYPTON_SERVER_AUTH_SERVICE_H
+#define KRYPTON_SERVER_AUTH_SERVICE_H
+
+#include <krypton/core/digest/hash.h>
 
 #include <krypton/config/config.h>
-#include <krypton/core/digest/hash.h>
 #include <krypton/events/events.h>
-#include <../repositories/models.h>
+#include <krypton/repositories/models.h>
 
 
 namespace krypton::server::repositories {
@@ -45,8 +46,7 @@ namespace krypton::server::services {
 
     private:
         auto ReportDisconnects(
-            const std::string &user_id,
-            const std::vector<ChatRoom> &rooms
+            const std::vector<ChatPeer> &chats
         ) -> void;
 
         config::SecurityConfig config_;
@@ -58,4 +58,4 @@ namespace krypton::server::services {
 
 } // namespace krypton::server::services
 
-#endif //KRYPTON_AUTH_SERVICE_H
+#endif //KRYPTON_SERVER_AUTH_SERVICE_H

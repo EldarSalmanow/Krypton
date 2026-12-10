@@ -79,11 +79,12 @@ namespace krypton::server::events {
     auto EventSubscriptions::ChatChanged(
         const std::string &user_id,
         const std::string &chat_id,
-        api::v1::ChatLifecycleEvent::Type type
+        api::v1::ChatEvent::Type type
     ) -> void {
         api::v1::ServerEvent event;
-        event.mutable_chat_event()->set_chat_id(chat_id);
-        event.mutable_chat_event()->set_type(type);
+        auto *chat = event.mutable_chat_event();
+        chat->set_chat_id(chat_id);
+        chat->set_type(type);
         Send(user_id, {std::move(event), {}, {}});
     }
 

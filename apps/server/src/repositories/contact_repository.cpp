@@ -33,8 +33,11 @@ namespace krypton::server::repositories {
         const User &user,
         const std::string &login
     ) -> std::string {
-        return storage_->Transaction([&](pqxx::work &tx) {
-            const auto users = tx.exec("SELECT id FROM users WHERE login = $1", pqxx::params{login});
+        return storage_->Transaction([&] (pqxx::work &tx) {
+            const auto users = tx.exec(
+                R"sql(SELECT id FROM users WHERE login = $1)sql",
+                pqxx::params{login}
+            );
 
             if (users.empty()) {
                 throw Error(ErrorCode::NotFound, "User not found");
@@ -64,7 +67,7 @@ namespace krypton::server::repositories {
         const std::string &request_id,
         bool accept
     ) -> std::string {
-        return storage_->Transaction([&](pqxx::work &tx) {
+        return storage_->Transaction([&] (pqxx::work &tx) {
             const auto rows = tx.exec(R"sql(
                 SELECT requester_id FROM contacts
                 WHERE id = $1 AND recipient_id = $2 AND NOT accepted FOR UPDATE
@@ -88,7 +91,7 @@ namespace krypton::server::repositories {
         const User &user,
         const std::string &peer_id
     ) -> std::vector<std::string> {
-        return storage_->Transaction([&](pqxx::work &tx) {
+        return storage_->Transaction([&] (pqxx::work &tx) {
             const auto deleted = tx.exec(R"sql(
                 DELETE FROM contacts
                 WHERE LEAST(requester_id, recipient_id) = LEAST($1::uuid, $2::uuid)

@@ -2,9 +2,7 @@
 #define KRYPTON_EVENTS_H
 
 #include <chat.pb.h>
-#include <krypton/config/config.h>
 
-#include <chrono>
 #include <deque>
 #include <memory>
 #include <mutex>
@@ -52,7 +50,7 @@ namespace krypton::server::events {
         auto ChatChanged(
             const std::string &user_id,
             const std::string &chat_id,
-            api::v1::ChatLifecycleEvent::Type type
+            api::v1::ChatEvent::Type type
         ) -> void;
 
     private:

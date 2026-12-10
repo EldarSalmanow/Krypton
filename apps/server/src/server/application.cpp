@@ -44,7 +44,6 @@ namespace krypton::server {
         ) {
             namespace di = boost::di;
 
-            // TODO: what do first transaction?
             std::shared_ptr<storage::IPostgresStorage> database = std::make_shared<storage::PostgresStorage>(
                 config.database.connection_string, config.database.pool_size
             );
@@ -53,13 +52,12 @@ namespace krypton::server {
                 tx.exec(POSTGRES_SCHEMA);
             });
 
-            // TODO: check injector
             return di::make_injector(
                 di::bind<config::BrokerConfig>.to(config.broker),
                 di::bind<config::SecurityConfig>.to(config.security),
                 di::bind<storage::IPostgresStorage>.to(std::move(database)),
                 di::bind<core::IHasher>.to<core::Argon2Hasher>().in(di::singleton),
-                di::bind<events::ICipherBroker>.to<events::RabbitBroker>().in(di::singleton),
+                di::bind<events::IMessageBroker>.to<events::RabbitBroker>().in(di::singleton),
                 di::bind<events::EventSubscriptions>.in(di::singleton),
                 di::bind<services::AuthService>.in(di::singleton)
             );
@@ -70,8 +68,6 @@ namespace krypton::server {
     Application::Application(
         config::ApplicationConfig config
     ) : config_(std::move(config)) {}
-
-    Application::~Application() = default;
 
     auto Application::Create(
         int argc,

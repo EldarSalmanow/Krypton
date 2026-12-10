@@ -1,4 +1,6 @@
-#include "middlewares.h"
+#include <krypton/rpc/middlewares.h>
+
+#include <krypton/api/protocol.h>
 
 #include <krypton/server/error.h>
 #include <krypton/services/auth_service.h>
@@ -51,19 +53,18 @@ namespace krypton::server::rpc {
             const grpc::ServerContext &context,
             services::AuthService &auth
         ) -> Session {
-            constexpr std::string_view PREFIX = "Bearer ";
-            const auto [first, last] = context.client_metadata().equal_range("authorization");
+            const auto [first, last] = context.client_metadata().equal_range(api::AUTH_METADATA_KEY.data());
             if (first == last || std::next(first) != last) {
                 throw Error(ErrorCode::Unauthenticated, "Bearer token is required");
             }
 
             const auto &metadata = first->second;
-            const std::string_view value(metadata.data(), metadata.size());
-            if (!value.starts_with(PREFIX)) {
+            const auto token = api::ExtractBearerToken({metadata.data(), metadata.size()});
+            if (!token) {
                 throw Error(ErrorCode::Unauthenticated, "Bearer token is required");
             }
 
-            return auth.Authenticate(value.substr(PREFIX.size()));
+            return auth.Authenticate(*token);
         }
 
         auto MapException(

@@ -25,7 +25,7 @@ namespace krypton::server::rpc {
 
     auto AuthEndpoint::Register(
         grpc::ServerContext *context,
-        const api::v1::AuthRequest *request,
+        const api::v1::RegisterRequest *request,
         api::v1::AuthResponse *response
     ) -> grpc::Status {
         return RunPublic("Register", *context, [&] {
@@ -37,7 +37,7 @@ namespace krypton::server::rpc {
 
     auto AuthEndpoint::Login(
         grpc::ServerContext *context,
-        const api::v1::AuthRequest *request,
+        const api::v1::LoginRequest *request,
         api::v1::AuthResponse *response
     ) -> grpc::Status {
         return RunPublic("Login", *context, [&] {
@@ -49,8 +49,8 @@ namespace krypton::server::rpc {
 
     auto AuthEndpoint::Logout(
         grpc::ServerContext *context,
-        const api::v1::Empty *,
-        api::v1::Empty *
+        const google::protobuf::Empty *,
+        google::protobuf::Empty *
     ) -> grpc::Status {
         return RunAuthorized("Logout", *context, *auth_, [&] (const AuthContext &auth_context) {
             auth_->Logout(auth_context.session);

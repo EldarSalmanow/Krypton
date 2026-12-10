@@ -6,13 +6,6 @@
 #include <memory>
 
 
-namespace grpc {
-
-    class Server;
-    class Service;
-
-}
-
 namespace krypton::server {
 
     class Application {
@@ -20,9 +13,6 @@ namespace krypton::server {
         explicit Application(
             config::ApplicationConfig config
         );
-
-    public:
-        ~Application();
 
     public:
         static auto Create(

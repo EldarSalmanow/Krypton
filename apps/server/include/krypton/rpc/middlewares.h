@@ -1,11 +1,12 @@
 #ifndef KRYPTON_SERVER_MIDDLEWARES_H
 #define KRYPTON_SERVER_MIDDLEWARES_H
 
-#include <../repositories/models.h>
+#include <krypton/repositories/models.h>
 
 #include <grpcpp/server_context.h>
 #include <grpcpp/support/status.h>
 
+#include <exception>
 #include <utility>
 
 
@@ -18,18 +19,31 @@ namespace krypton::server::services {
 namespace krypton::server::rpc {
 
     struct AuthContext {
+        auto CheckCancelled() const -> void;
+
+        auto Refresh() -> const Session &;
+
         const grpc::ServerContext &grpc;
         services::AuthService &auth;
         Session session;
-
-        auto CheckCancelled() const -> void;
-        auto Refresh() -> const Session &;
     };
 
     namespace detail {
-        auto ThrowIfCancelled(const grpc::ServerContext &context) -> void;
-        auto Authenticate(const grpc::ServerContext &context, services::AuthService &auth) -> Session;
-        auto MapException(const char *method, const std::exception &error) -> grpc::Status;
+
+        auto ThrowIfCancelled(
+            const grpc::ServerContext &context
+        ) -> void;
+
+        auto Authenticate(
+            const grpc::ServerContext &context,
+            services::AuthService &auth
+        ) -> Session;
+
+        auto MapException(
+            const char *method,
+            const std::exception &error
+        ) -> grpc::Status;
+
     } // namespace detail
 
     template<typename Handler>
@@ -40,7 +54,9 @@ namespace krypton::server::rpc {
     ) -> grpc::Status {
         try {
             detail::ThrowIfCancelled(context);
+
             std::forward<Handler>(handler)();
+
             return grpc::Status::OK;
         } catch (const std::exception &error) {
             return detail::MapException(method, error);
@@ -55,7 +71,12 @@ namespace krypton::server::rpc {
         Handler &&handler
     ) -> grpc::Status {
         return RunPublic(method, context, [&] {
-            AuthContext ctx{context, auth, detail::Authenticate(context, auth)};
+            AuthContext ctx {
+                .grpc = context,
+                .auth = auth,
+                .session = detail::Authenticate(context, auth)
+            };
+
             std::forward<Handler>(handler)(ctx);
         });
     }

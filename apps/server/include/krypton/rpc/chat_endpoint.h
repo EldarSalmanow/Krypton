@@ -3,7 +3,7 @@
 
 #include <krypton/services/chat_service.h>
 
-#include "chat.grpc.pb.h"
+#include <chat.grpc.pb.h>
 
 
 namespace krypton::server::services {
@@ -25,48 +25,48 @@ namespace krypton::server::rpc {
         auto CreateChat(
             grpc::ServerContext *,
             const api::v1::CreateChatRequest *,
-            api::v1::ChatSessionInfo *
+            api::v1::Chat *
         ) -> grpc::Status override;
 
-        auto CloseChat(
+        auto DeleteChat(
             grpc::ServerContext *,
-            const api::v1::ChatIdRequest *,
-            api::v1::Empty *
+            const api::v1::DeleteChatRequest *,
+            google::protobuf::Empty *
         ) -> grpc::Status override;
 
         auto JoinChat(
             grpc::ServerContext *,
-            const api::v1::ChatIdRequest *,
-            api::v1::Empty *
+            const api::v1::JoinChatRequest *,
+            google::protobuf::Empty *
         ) -> grpc::Status override;
 
         auto LeaveChat(
             grpc::ServerContext *,
             const api::v1::LeaveChatRequest *,
-            api::v1::Empty *
+            google::protobuf::Empty *
         ) -> grpc::Status override;
 
-        auto GetActiveChats(
+        auto ListChats(
             grpc::ServerContext *,
-            const api::v1::Empty *,
-            api::v1::ActiveChatsResponse *
+            const google::protobuf::Empty *,
+            api::v1::ListChatsResponse *
         ) -> grpc::Status override;
 
         auto SendPublicKey(
             grpc::ServerContext *,
-            const api::v1::DhPublicKey *,
-            api::v1::Empty *
+            const api::v1::SendPublicKeyRequest *,
+            google::protobuf::Empty *
         ) -> grpc::Status override;
 
         auto UploadCipherStream(
             grpc::ServerContext *,
             grpc::ServerReader<api::v1::CipherFragment> *,
-            api::v1::Empty *
+            google::protobuf::Empty *
         ) -> grpc::Status override;
 
         auto SubscribeEvents(
             grpc::ServerContext *,
-            const api::v1::Empty *,
+            const google::protobuf::Empty *,
             grpc::ServerWriter<api::v1::ServerEvent> *
         ) -> grpc::Status override;
 

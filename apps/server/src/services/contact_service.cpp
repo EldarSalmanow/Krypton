@@ -1,6 +1,8 @@
 #include <krypton/services/contact_service.h>
+
+#include <krypton/api/protocol.h>
 #include <krypton/repositories/contact_repository.h>
-#include <krypton/server/validation.h>
+#include <krypton/server/error.h>
 
 
 namespace krypton::server::services {
@@ -11,39 +13,43 @@ namespace krypton::server::services {
     ) : contacts_(std::move(contacts)),
         events_(std::move(events)) {}
 
-    auto ContactService::Request(
+    auto ContactService::CreateInvite(
         const User &user,
         const std::string &login
     ) -> void {
-        if (!IsValidLogin(login)) {
+        if (!api::IsValidLogin(login)) {
             throw Error(ErrorCode::InvalidArgument, "Invalid contact login");
         }
 
         events_->ContactsChanged(contacts_->Request(user, login));
     }
 
-    auto ContactService::Respond(
+    auto ContactService::RespondToInvite(
         const User &user,
-        const std::string &request_id,
+        const std::string &invite_id,
         bool accept
     ) -> void {
-        RequireUuid(request_id);
+        if (!api::IsValidUUID(invite_id)) {
+            throw Error(ErrorCode::InvalidArgument, "Invalid invite ID");
+        }
 
-        events_->ContactsChanged(contacts_->Respond(user, request_id, accept));
+        events_->ContactsChanged(contacts_->Respond(user, invite_id, accept));
     }
 
-    auto ContactService::Remove(
+    auto ContactService::Delete(
         const User &user,
         const std::string &peer_id
     ) -> void {
-        RequireUuid(peer_id);
+        if (!api::IsValidUUID(peer_id)) {
+            throw Error(ErrorCode::InvalidArgument, "Invalid user ID");
+        }
 
         const auto rooms = contacts_->Remove(user, peer_id);
 
         events_->ContactsChanged(peer_id);
 
-        for (const auto &room : rooms) {
-            events_->ChatChanged(peer_id, room.id, api::v1::ChatLifecycleEvent::CHAT_CLOSED);
+        for (const auto &chat_id : rooms) {
+            events_->ChatChanged(peer_id, chat_id, api::v1::ChatEvent::CHAT_DELETED);
         }
     }
 

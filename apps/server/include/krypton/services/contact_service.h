@@ -1,8 +1,8 @@
-#ifndef KRYPTON_CONTACT_SERVICE_H
-#define KRYPTON_CONTACT_SERVICE_H
+#ifndef KRYPTON_SERVER_CONTACT_SERVICE_H
+#define KRYPTON_SERVER_CONTACT_SERVICE_H
 
 #include <krypton/events/events.h>
-#include <../repositories/models.h>
+#include <krypton/repositories/models.h>
 
 
 namespace krypton::server::repositories {
@@ -22,18 +22,18 @@ namespace krypton::server::services {
         );
 
     public:
-        auto Request(
+        auto CreateInvite(
             const User &user,
             const std::string &login
         ) -> void;
 
-        auto Respond(
+        auto RespondToInvite(
             const User &user,
-            const std::string &request_id,
+            const std::string &invite_id,
             bool accept
         ) -> void;
 
-        auto Remove(
+        auto Delete(
             const User &user,
             const std::string &peer_id
         ) -> void;
@@ -49,4 +49,4 @@ namespace krypton::server::services {
 
 } // namespace krypton::server::services
 
-#endif //KRYPTON_CONTACT_SERVICE_H
+#endif //KRYPTON_SERVER_CONTACT_SERVICE_H

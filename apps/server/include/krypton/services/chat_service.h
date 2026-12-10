@@ -1,15 +1,10 @@
 #ifndef KRYPTON_SERVER_CHAT_SERVICE_H
 #define KRYPTON_SERVER_CHAT_SERVICE_H
 
+#include <krypton/api/transfer.h>
 #include <krypton/events/events.h>
 #include <krypton/events/message_broker.h>
 #include <krypton/repositories/models.h>
-
-#include <chrono>
-#include <memory>
-#include <optional>
-#include <string>
-#include <vector>
 
 
 namespace krypton::server::repositories {
@@ -20,31 +15,35 @@ namespace krypton::server::repositories {
 
 namespace krypton::server::services {
 
+    // TODO:
     class CipherUpload {
     public:
         CipherUpload(
+            repositories::ChatRepository &chats,
             ChatRoom room,
-            std::string sender_id,
+            User sender,
             api::TransferSequence sequence,
             std::unique_ptr<events::IMessageProducer> producer
         );
         ~CipherUpload();
 
-        auto Push(const ChatRoom &room, const api::v1::CipherFragment &fragment) -> void;
-        auto Finish(const ChatRoom &room) -> void;
+        auto Push(const api::v1::CipherFragment &fragment) -> void;
+        auto Finish() -> void;
 
     private:
-        auto RequireSameConnections(const ChatRoom &room) const -> void;
+        auto CheckConnections() const -> void;
         auto Publish(const api::v1::CipherFragment &fragment) -> void;
 
+        repositories::ChatRepository &chats_;
         ChatRoom room_;
-        std::string sender_id_;
+        User sender_;
         api::TransferSequence sequence_;
         bool published_ = false;
         bool finished_ = false;
         std::unique_ptr<events::IMessageProducer> producer_;
     };
 
+    // TODO:
     class UserEventStream {
     public:
         UserEventStream(
@@ -78,14 +77,48 @@ namespace krypton::server::services {
             std::shared_ptr<events::EventSubscriptions> events
         );
 
-        auto Create(const User &user, const std::string &peer_id, core::CipherSettings cipher) -> ChatRoom;
-        auto Close(const User &user, const std::string &chat_id) -> void;
-        auto SetConnected(const Session &session, const std::string &chat_id, PresenceChange change) -> void;
-        auto List(const User &user) -> std::vector<ChatRoom>;
-        auto ConnectedChat(const Session &session, const std::string &chat_id) -> ChatRoom;
-        auto RelayDh(const Session &session, const api::v1::DhPublicKey &packet) -> void;
-        auto OpenUpload(const Session &session, const api::v1::CipherFragment &first) -> CipherUpload;
-        auto Subscribe(const User &user) -> UserEventStream;
+    public:
+        auto Create(
+            const User &user,
+            const std::string &peer_id,
+            const api::v1::CipherSettings &cipher
+        ) -> ChatRoom;
+
+        auto Delete(
+            const User &user,
+            const std::string &chat_id
+        ) -> void;
+
+        auto SetConnected(
+            const Session &session,
+            const std::string &chat_id,
+            PresenceChange change
+        ) -> void;
+
+        auto List(
+            const User &user
+        ) -> std::vector<ChatRoom>;
+
+        auto SendPublicKey(
+            const Session &session,
+            const std::string &chat_id,
+            const std::string &public_key
+        ) -> void;
+
+        auto OpenUpload(
+            const Session &session,
+            const api::v1::CipherFragment &first
+        ) -> CipherUpload;
+
+        auto Subscribe(
+            const User &user
+        ) -> UserEventStream;
+
+    private:
+        auto ConnectedChat(
+            const User &user,
+            const std::string &chat_id
+        ) -> ChatRoom;
 
     private:
         std::shared_ptr<repositories::ChatRepository> chats_;
