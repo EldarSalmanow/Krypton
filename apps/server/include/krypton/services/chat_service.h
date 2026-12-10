@@ -1,10 +1,9 @@
 #ifndef KRYPTON_SERVER_CHAT_SERVICE_H
 #define KRYPTON_SERVER_CHAT_SERVICE_H
 
-#include <krypton/api/chat.h>
 #include <krypton/events/events.h>
 #include <krypton/events/message_broker.h>
-#include <krypton/server/models.h>
+#include <krypton/repositories/models.h>
 
 #include <chrono>
 #include <memory>

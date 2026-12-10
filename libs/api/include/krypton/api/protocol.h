@@ -24,6 +24,9 @@ namespace krypton::api {
     [[nodiscard]] auto ExtractBearerToken(std::string_view header_value) -> std::optional<std::string_view>;
 
     // --- Общая валидация ввода (используется и на сервере, и в клиенте) ---
+    auto IsValidUUID(
+        std::string_view value
+    ) -> bool;
     [[nodiscard]] auto IsValidLogin(std::string_view login) -> bool;
     [[nodiscard]] auto IsValidPassword(std::string_view password) -> bool;
     [[nodiscard]] auto IsValidCipherSettings(const v1::CipherSettings &cipher) -> bool;
@@ -38,6 +41,6 @@ namespace krypton::api {
     [[nodiscard]] auto ToString(v1::PaddingMode padding) -> std::string_view;
     [[nodiscard]] auto FormatCipherSummary(const v1::CipherSettings &cipher) -> std::string;
 
-}
+} // namespace krypton::api
 
 #endif //KRYPTON_API_PROTOCOL_H

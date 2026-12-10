@@ -1,8 +1,8 @@
 #ifndef KRYPTON_CONTACT_REPOSITORY_H
 #define KRYPTON_CONTACT_REPOSITORY_H
 
+#include <krypton/repositories/models.h>
 #include <krypton/repositories/repository.h>
-#include <krypton/server/models.h>
 
 #include <vector>
 

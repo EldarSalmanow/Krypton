@@ -4,7 +4,7 @@
 #include <krypton/config/config.h>
 #include <krypton/core/digest/hash.h>
 #include <krypton/events/events.h>
-#include <krypton/server/models.h>
+#include <../repositories/models.h>
 
 
 namespace krypton::server::repositories {

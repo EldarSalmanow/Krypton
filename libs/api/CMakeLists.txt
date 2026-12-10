@@ -1,9 +1,11 @@
 if(NOT gRPC_CPP_PLUGIN_EXECUTABLE AND TARGET gRPC::grpc_cpp_plugin)
     set(gRPC_CPP_PLUGIN_EXECUTABLE "$<TARGET_FILE:gRPC::grpc_cpp_plugin>")
 endif()
+
 if(NOT PROTOC_EXECUTABLE AND TARGET protobuf::protoc)
     set(PROTOC_EXECUTABLE "$<TARGET_FILE:protobuf::protoc>")
 endif()
+
 find_program(gRPC_CPP_PLUGIN_EXECUTABLE grpc_cpp_plugin REQUIRED)
 find_program(PROTOC_EXECUTABLE protoc REQUIRED)
 
@@ -33,12 +35,13 @@ add_custom_command(
 )
 
 add_library(krypton_api STATIC
-        src/chat.cpp
+        src/protocol.cpp
+        src/transfer.cpp
+
         ${PROTO_OUTPUTS}
 )
 
 target_link_libraries(krypton_api PUBLIC
-        Krypton::Core
         gRPC::grpc++
         protobuf::libprotobuf
 )

@@ -1,15 +1,20 @@
 syntax = "proto3";
 package krypton.api.v1;
 
-//import "google/protobuf/empty.proto";
+import "google/protobuf/empty.proto";
 
 service AuthService {
-  rpc Register (AuthRequest) returns (AuthResponse);
-  rpc Login (AuthRequest) returns (AuthResponse);
-  rpc Logout (Empty) returns (Empty);
+  rpc Register (RegisterRequest) returns (AuthResponse);
+  rpc Login (LoginRequest) returns (AuthResponse);
+  rpc Logout (google.protobuf.Empty) returns (google.protobuf.Empty);
 }
 
-message AuthRequest {
+message RegisterRequest {
+  string login = 1;
+  string password = 2;
+}
+
+message LoginRequest {
   string login = 1;
   string password = 2;
 }
@@ -19,5 +24,3 @@ message AuthResponse {
   string user_id = 2;
   string login = 3;
 }
-
-message Empty {}

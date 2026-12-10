@@ -1,8 +1,8 @@
 #ifndef KRYPTON_CHAT_REPOSITORY_H
 #define KRYPTON_CHAT_REPOSITORY_H
 
+#include <krypton/repositories/models.h>
 #include <krypton/repositories/repository.h>
-#include <krypton/server/models.h>
 
 #include <optional>
 #include <vector>
@@ -20,7 +20,7 @@ namespace krypton::server::repositories {
         auto Create(
             const User &user,
             const std::string &peer_id,
-            core::CipherSettings cipher
+            api::v1::CipherSettings cipher
         ) -> ChatRoom;
 
         auto Close(
@@ -42,11 +42,6 @@ namespace krypton::server::repositories {
             const User &user,
             const std::string &chat_id
         ) -> std::optional<ChatRoom>;
-
-        auto ClaimTransfer(
-            const std::string &connection_id,
-            const std::string &transfer_id
-        ) -> void;
     };
 
 } // namespace krypton::server::repositories

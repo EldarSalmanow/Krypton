@@ -1,7 +1,7 @@
 #ifndef KRYPTON_SERVER_MIDDLEWARES_H
 #define KRYPTON_SERVER_MIDDLEWARES_H
 
-#include <krypton/server/models.h>
+#include <../repositories/models.h>
 
 #include <grpcpp/server_context.h>
 #include <grpcpp/support/status.h>

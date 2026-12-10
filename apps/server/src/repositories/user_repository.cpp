@@ -1,37 +1,51 @@
-#include <krypton/repositories/chat_repository.h>
 #include <krypton/repositories/user_repository.h>
 #include <krypton/server/error.h>
 
+#include <utility>
+
 
 namespace krypton::server::repositories {
+
     namespace {
-        auto InsertSession(
+
+        // Сбрасывает активные подключения юзера в чатах и возвращает (chat_id, peer_id) для уведомлений
+        auto DisconnectUserChats(
+            pqxx::work &tx,
+            const std::string &user_id
+        ) -> std::vector<ChatPeer> {
+            const auto rows = tx.exec(R"sql(
+                UPDATE chats
+                SET creator_connection = CASE WHEN creator_id = $1 THEN NULL ELSE creator_connection END,
+                    peer_connection    = CASE WHEN peer_id = $1    THEN NULL ELSE peer_connection    END
+                WHERE NOT closed
+                  AND ((creator_id = $1 AND creator_connection IS NOT NULL)
+                    OR (peer_id = $1    AND peer_connection IS NOT NULL))
+                RETURNING id, CASE WHEN creator_id = $1 THEN peer_id ELSE creator_id END
+            )sql", pqxx::params{user_id});
+
+            std::vector<ChatPeer> disconnected;
+            disconnected.reserve(rows.size());
+            for (const auto row : rows) {
+                disconnected.push_back({row[0].as<std::string>(), row[1].as<std::string>()});
+            }
+            return disconnected;
+        }
+
+        auto UpsertSession(
             pqxx::work &tx,
             const std::string &user_id,
             const std::string &digest,
             std::uint32_t ttl_minutes
         ) -> void {
             tx.exec(R"sql(
-                INSERT INTO krypton_sessions (user_id, token_digest, expires_at)
+                INSERT INTO sessions (user_id, token_digest, expires_at)
                 VALUES ($1, $2, CURRENT_TIMESTAMP + $3::integer * interval '1 minute')
+                ON CONFLICT (user_id) DO UPDATE
+                SET token_digest = EXCLUDED.token_digest,
+                    expires_at   = EXCLUDED.expires_at
             )sql", pqxx::params{user_id, digest, ttl_minutes});
         }
 
-        auto DeleteSession(
-            pqxx::work &tx,
-            const std::string &digest
-        ) -> std::vector<ChatRoom> {
-            const auto sessions = tx.exec(
-                "SELECT token_digest FROM krypton_sessions WHERE token_digest = $1 FOR UPDATE", pqxx::params{digest}
-            );
-            if (sessions.empty()) {
-                return {};
-            }
-
-            auto rooms = ChatRepository::DisconnectSession(tx, digest);
-            tx.exec("DELETE FROM krypton_sessions WHERE token_digest = $1", pqxx::params{digest});
-            return rooms;
-        }
     } // namespace
 
     UserRepository::UserRepository(
@@ -46,7 +60,7 @@ namespace krypton::server::repositories {
     ) -> User {
         return storage_->Transaction([&](pqxx::work &tx) {
             const auto rows = tx.exec(R"sql(
-                INSERT INTO krypton_users (login, password_hash) VALUES ($1, $2)
+                INSERT INTO users (login, password_hash) VALUES ($1, $2)
                 ON CONFLICT (login) DO NOTHING RETURNING id
             )sql", pqxx::params{login, password_hash});
             if (rows.empty()) {
@@ -54,7 +68,7 @@ namespace krypton::server::repositories {
             }
 
             User user{rows.front()[0].as<std::string>(), login};
-            InsertSession(tx, user.id, token_digest, ttl_minutes);
+            UpsertSession(tx, user.id, token_digest, ttl_minutes);
             return user;
         });
     }
@@ -63,7 +77,8 @@ namespace krypton::server::repositories {
         const std::string &login
     ) -> std::optional<Credentials> {
         const auto rows = storage_->Execute(
-            "SELECT id, password_hash FROM krypton_users WHERE login = $1", pqxx::params{login}
+            "SELECT id, password_hash FROM users WHERE login = $1",
+            pqxx::params{login}
         );
         if (rows.empty()) {
             return std::nullopt;
@@ -76,17 +91,12 @@ namespace krypton::server::repositories {
         const std::string &user_id,
         const std::string &token_digest,
         std::uint32_t ttl_minutes
-    ) -> std::vector<ChatRoom> {
+    ) -> std::vector<ChatPeer> {
         return storage_->Transaction([&](pqxx::work &tx) {
-            tx.exec("SELECT id FROM krypton_users WHERE id = $1 FOR UPDATE", pqxx::params{user_id});
-            const auto previous = tx.exec(
-                "SELECT token_digest FROM krypton_sessions WHERE user_id = $1", pqxx::params{user_id}
-            );
-            auto rooms = previous.empty()
-                ? std::vector<ChatRoom>{}
-                : DeleteSession(tx, previous.front()[0].as<std::string>());
-            InsertSession(tx, user_id, token_digest, ttl_minutes);
-            return rooms;
+            tx.exec("SELECT 1 FROM users WHERE id = $1 FOR UPDATE", pqxx::params{user_id});
+            auto disconnected = DisconnectUserChats(tx, user_id);
+            UpsertSession(tx, user_id, token_digest, ttl_minutes);
+            return disconnected;
         });
     }
 
@@ -94,8 +104,10 @@ namespace krypton::server::repositories {
         std::string token_digest
     ) -> std::optional<Session> {
         const auto rows = storage_->Execute(R"sql(
-            SELECT u.id, u.login FROM krypton_sessions s JOIN krypton_users u ON u.id = s.user_id
-            WHERE token_digest = $1 AND expires_at > CURRENT_TIMESTAMP
+            SELECT u.id, u.login
+            FROM sessions s
+            JOIN users u ON u.id = s.user_id
+            WHERE s.token_digest = $1 AND s.expires_at > CURRENT_TIMESTAMP
         )sql", pqxx::params{token_digest});
         if (rows.empty()) {
             return std::nullopt;
@@ -106,9 +118,16 @@ namespace krypton::server::repositories {
 
     auto UserRepository::RevokeSession(
         const std::string &token_digest
-    ) -> std::vector<ChatRoom> {
+    ) -> std::vector<ChatPeer> {
         return storage_->Transaction([&](pqxx::work &tx) {
-            return DeleteSession(tx, token_digest);
+            const auto rows = tx.exec(
+                "DELETE FROM sessions WHERE token_digest = $1 RETURNING user_id",
+                pqxx::params{token_digest}
+            );
+            if (rows.empty()) {
+                return std::vector<ChatPeer>{};
+            }
+            return DisconnectUserChats(tx, rows.front()[0].as<std::string>());
         });
     }
 

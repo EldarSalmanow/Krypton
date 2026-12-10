@@ -2,7 +2,7 @@
 #define KRYPTON_CONTACT_SERVICE_H
 
 #include <krypton/events/events.h>
-#include <krypton/server/models.h>
+#include <../repositories/models.h>
 
 
 namespace krypton::server::repositories {

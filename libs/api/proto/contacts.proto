@@ -1,39 +1,41 @@
 syntax = "proto3";
 package krypton.api.v1;
 
-import "auth.proto";
+import "google/protobuf/empty.proto";
+
 
 service ContactService {
-  rpc SendContactRequest (ContactLoginRequest) returns (Empty);
-  rpc RespondContactRequest (RespondRequest) returns (Empty);
-  rpc RemoveContact (ContactIdRequest) returns (Empty);
-  rpc GetContactsSnapshot (Empty) returns (ContactsSnapshotResponse);
+  rpc ListContacts (google.protobuf.Empty) returns (ListContactsResponse);
+  rpc DeleteContact (DeleteContactRequest) returns (google.protobuf.Empty);
+
+  rpc CreateInvite (CreateInviteRequest) returns (google.protobuf.Empty);
+  rpc RespondToInvite (RespondToInviteRequest) returns (google.protobuf.Empty);
 }
 
-message ContactLoginRequest {
-  string login = 1;
-}
-
-message ContactIdRequest {
-  string user_id = 1;
-}
-
-message RespondRequest {
-  string request_id = 1;
-  bool accept = 2;
-}
-
-message ContactInfo {
+message Contact {
   string user_id = 1;
   string login = 2;
 }
 
-message IncomingContactRequest {
-  string request_id = 1;
+message ContactInvite {
+  string id = 1;
   string from_login = 2;
 }
 
-message ContactsSnapshotResponse {
-  repeated ContactInfo contacts = 1;
-  repeated IncomingContactRequest incoming_requests = 2;
+message ListContactsResponse {
+  repeated Contact contacts = 1;
+  repeated ContactInvite invites = 2;
+}
+
+message DeleteContactRequest {
+  string user_id = 1;
+}
+
+message CreateInviteRequest {
+  string login = 1;
+}
+
+message RespondToInviteRequest {
+  string invite_id = 1;
+  bool accept = 2;
 }

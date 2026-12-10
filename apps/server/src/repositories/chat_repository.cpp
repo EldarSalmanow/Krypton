@@ -1,66 +1,61 @@
 #include <krypton/repositories/chat_repository.h>
 #include <krypton/server/error.h>
 
+#include <utility>
 
 namespace krypton::server::repositories {
 
     namespace {
 
         auto ReadRoom(const pqxx::row_ref &row) -> ChatRoom {
+            api::v1::CipherSettings cipher;
+            cipher.set_algorithm(static_cast<api::v1::CipherAlgorithm>(row["algorithm"].as<int>()));
+            cipher.set_mode(static_cast<api::v1::CipherMode>(row["mode"].as<int>()));
+            cipher.set_padding(static_cast<api::v1::PaddingMode>(row["padding"].as<int>()));
+
             return {
                 .id = row["id"].as<std::string>(),
                 .creator = {
                     .user = {
-                        .id = row["creator"].as<std::string>(),
+                        .id = row["creator_id"].as<std::string>(),
                         .login = row["creator_login"].as<std::string>()
                     },
-                    .connection_id = row["creator_connection"].as<std::string>(""),
-                    .session_digest = row["creator_session"].as<std::string>("")
+                    .connection_id = row["creator_connection"].as<std::string>("")
                 },
                 .peer = {
                     .user = {
-                        .id = row["peer"].as<std::string>(),
+                        .id = row["peer_id"].as<std::string>(),
                         .login = row["peer_login"].as<std::string>()
                     },
-                    .connection_id = row["peer_connection"].as<std::string>(""),
-                    .session_digest = row["peer_session"].as<std::string>("")
+                    .connection_id = row["peer_connection"].as<std::string>("")
                 },
-                .cipher = {
-                    .algorithm = static_cast<core::CipherAlgorithm>(row["algorithm"].as<int>()),
-                    .mode = static_cast<core::CipherMode>(row["mode"].as<int>()),
-                    .padding = static_cast<core::PaddingMode>(row["padding"].as<int>())
-                },
+                .cipher = std::move(cipher),
                 .closed = row["closed"].as<bool>()
             };
         }
 
         auto LoadChat(pqxx::work &tx, const std::string &id) -> ChatRoom {
             return ReadRoom(
-                tx.exec("SELECT * FROM krypton_chat_details WHERE id = $1", pqxx::params{id}).one_row_ref()
+                tx.exec("SELECT * FROM chat_details WHERE id = $1", pqxx::params{id}).one_row_ref()
             );
         }
 
-        struct ChatLockInfo {
+        struct ChatLock {
             bool closed;
             std::string peer_id;
         };
 
-        auto LockChat(pqxx::work &tx, const User &user, const std::string &id) -> ChatLockInfo {
+        auto LockChat(pqxx::work &tx, const User &user, const std::string &id) -> ChatLock {
             const auto rows = tx.exec(R"sql(
-                SELECT closed, CASE WHEN creator = $2 THEN peer ELSE creator END
-                FROM krypton_chats
-                WHERE id = $1 AND $2 IN (creator, peer)
+                SELECT closed, CASE WHEN creator_id = $2 THEN peer_id ELSE creator_id END
+                FROM chats
+                WHERE id = $1 AND $2 IN (creator_id, peer_id)
                 FOR UPDATE
             )sql", pqxx::params{id, user.id});
-
             if (rows.empty()) {
                 throw Error(ErrorCode::NotFound, "Chat not found");
             }
-
-            return {
-                .closed = rows.front()[0].as<bool>(),
-                .peer_id = rows.front()[1].as<std::string>()
-            };
+            return {rows.front()[0].as<bool>(), rows.front()[1].as<std::string>()};
         }
 
     } // namespace
@@ -72,27 +67,31 @@ namespace krypton::server::repositories {
     auto ChatRepository::Create(
         const User &user,
         const std::string &peer_id,
-        core::CipherSettings cipher
+        const api::v1::CipherSettings &cipher
     ) -> ChatRoom {
         return storage_->Transaction([&](pqxx::work &tx) {
             const auto contacts = tx.exec(R"sql(
-                SELECT id FROM krypton_contacts
-                WHERE LEAST(requester, recipient) = LEAST($1::uuid, $2::uuid)
-                  AND GREATEST(requester, recipient) = GREATEST($1::uuid, $2::uuid)
-                  AND accepted FOR KEY SHARE
+                SELECT 1 FROM contacts
+                WHERE LEAST(requester_id, recipient_id) = LEAST($1::uuid, $2::uuid)
+                  AND GREATEST(requester_id, recipient_id) = GREATEST($1::uuid, $2::uuid)
+                  AND accepted
+                FOR KEY SHARE
             )sql", pqxx::params{user.id, peer_id});
             if (contacts.empty()) {
                 throw Error(ErrorCode::FailedPrecondition, "A confirmed contact is required");
             }
 
-            const auto chats = tx.exec(R"sql(
-                INSERT INTO krypton_chats (creator, peer, contact_id, algorithm, mode, padding)
-                VALUES ($1, $2, $3, $4, $5, $6) RETURNING id
+            const auto inserted = tx.exec(R"sql(
+                INSERT INTO chats (creator_id, peer_id, algorithm, mode, padding)
+                VALUES ($1, $2, $3, $4, $5)
+                RETURNING id
             )sql", pqxx::params{
-                user.id, peer_id, contacts.front()[0].as<std::string>(),
-                static_cast<int>(cipher.algorithm), static_cast<int>(cipher.mode), static_cast<int>(cipher.padding)
+                user.id, peer_id,
+                static_cast<int>(cipher.algorithm()),
+                static_cast<int>(cipher.mode()),
+                static_cast<int>(cipher.padding())
             });
-            return LoadChat(tx, chats.one_row_ref()[0].as<std::string>());
+            return LoadChat(tx, inserted.one_row_ref()[0].as<std::string>());
         });
     }
 
@@ -102,8 +101,10 @@ namespace krypton::server::repositories {
             if (info.closed) {
                 return std::nullopt;
             }
-            tx.exec("UPDATE krypton_chats SET closed = true WHERE id = $1", pqxx::params{chat_id});
-            tx.exec("DELETE FROM krypton_presence WHERE chat_id = $1", pqxx::params{chat_id});
+            tx.exec(
+                "UPDATE chats SET closed = true, creator_connection = NULL, peer_connection = NULL WHERE id = $1",
+                pqxx::params{chat_id}
+            );
             return info.peer_id;
         });
     }
@@ -114,27 +115,38 @@ namespace krypton::server::repositories {
         PresenceChange change
     ) -> std::optional<ChatRoom> {
         return storage_->Transaction([&](pqxx::work &tx) -> std::optional<ChatRoom> {
-            const auto sessions = tx.exec(R"sql(
-                SELECT token_digest FROM krypton_sessions
-                WHERE token_digest = $1 AND user_id = $2 AND expires_at > clock_timestamp() FOR KEY SHARE
+            const auto active = tx.exec(R"sql(
+                SELECT 1 FROM sessions
+                WHERE token_digest = $1 AND user_id = $2 AND expires_at > clock_timestamp()
+                FOR KEY SHARE
             )sql", pqxx::params{session.token_digest, session.user.id});
-            if (sessions.empty()) {
+            if (active.empty()) {
                 throw Error(ErrorCode::Unauthenticated, "Session expired or revoked");
             }
+
             if (LockChat(tx, session.user, chat_id).closed) {
                 throw Error(ErrorCode::FailedPrecondition, "Chat is closed");
             }
 
             const auto changed = change == PresenceChange::Join
                 ? tx.exec(R"sql(
-                    INSERT INTO krypton_presence (chat_id, user_id, session_digest) VALUES ($1, $2, $3)
-                    ON CONFLICT (chat_id, user_id) DO NOTHING
-                )sql", pqxx::params{chat_id, session.user.id, session.token_digest})
+                    UPDATE chats
+                    SET creator_connection = CASE WHEN creator_id = $2 AND creator_connection IS NULL
+                                                  THEN gen_random_uuid() ELSE creator_connection END,
+                        peer_connection    = CASE WHEN peer_id = $2    AND peer_connection IS NULL
+                                                  THEN gen_random_uuid() ELSE peer_connection    END
+                    WHERE id = $1
+                      AND ((creator_id = $2 AND creator_connection IS NULL)
+                        OR (peer_id = $2    AND peer_connection IS NULL))
+                )sql", pqxx::params{chat_id, session.user.id})
                 : tx.exec(R"sql(
-                    DELETE FROM krypton_presence AS participant USING krypton_presence AS own
-                    WHERE own.chat_id = $1 AND own.user_id = $2 AND own.session_digest = $3
-                      AND participant.chat_id = own.chat_id AND ($4 OR participant.user_id = own.user_id)
-                )sql", pqxx::params{chat_id, session.user.id, session.token_digest, change == PresenceChange::LeaveBoth});
+                    UPDATE chats
+                    SET creator_connection = CASE WHEN creator_id = $2 OR $3 THEN NULL ELSE creator_connection END,
+                        peer_connection    = CASE WHEN peer_id = $2    OR $3 THEN NULL ELSE peer_connection    END
+                    WHERE id = $1
+                      AND ((creator_id = $2 AND creator_connection IS NOT NULL)
+                        OR (peer_id = $2    AND peer_connection IS NOT NULL))
+                )sql", pqxx::params{chat_id, session.user.id, change == PresenceChange::LeaveBoth});
 
             if (changed.affected_rows() == 0) {
                 return std::nullopt;
@@ -143,47 +155,39 @@ namespace krypton::server::repositories {
         });
     }
 
-    auto ChatRepository::List(const User &user) -> std::vector<ChatRoom> {
+    auto ChatRepository::List(
+        const User &user
+    ) -> std::vector<ChatRoom> {
         const auto rows = storage_->Execute(R"sql(
-            SELECT * FROM krypton_chat_details WHERE $1 IN (creator, peer) AND NOT closed ORDER BY id
+            SELECT * FROM chat_details
+            WHERE $1 IN (creator_id, peer_id) AND NOT closed
+            ORDER BY id
         )sql", pqxx::params{user.id});
 
         std::vector<ChatRoom> rooms;
         rooms.reserve(rows.size());
+
         for (const auto row : rows) {
             rooms.push_back(ReadRoom(row));
         }
+
         return rooms;
     }
 
-    auto ChatRepository::Find(const User &user, const std::string &chat_id) -> std::optional<ChatRoom> {
+    auto ChatRepository::Find(
+        const User &user,
+        const std::string &chat_id
+    ) -> std::optional<ChatRoom> {
         const auto rows = storage_->Execute(R"sql(
-            SELECT * FROM krypton_chat_details WHERE id = $1 AND $2 IN (creator, peer)
+            SELECT * FROM chat_details
+            WHERE id = $1 AND $2 IN (creator_id, peer_id)
         )sql", pqxx::params{chat_id, user.id});
+
         if (rows.empty()) {
             return std::nullopt;
         }
+
         return ReadRoom(rows.front());
-    }
-
-    auto ChatRepository::ClaimTransfer(const std::string &connection_id, const std::string &transfer_id) -> void {
-        storage_->Transaction([&](pqxx::work &tx) {
-            const auto presence = tx.exec(
-                "SELECT 1 FROM krypton_presence WHERE connection_id = $1 FOR KEY SHARE",
-                pqxx::params{connection_id}
-            );
-            if (presence.empty()) {
-                throw Error(ErrorCode::FailedPrecondition, "Chat connection changed before upload");
-            }
-
-            const auto claim = tx.exec(R"sql(
-                INSERT INTO krypton_transfers (connection_id, transfer_id) VALUES ($1, $2)
-                ON CONFLICT DO NOTHING
-            )sql", pqxx::params{connection_id, transfer_id});
-            if (claim.affected_rows() == 0) {
-                throw Error(ErrorCode::AlreadyExists, "Transfer ID has already been used in this chat connection");
-            }
-        });
     }
 
 } // namespace krypton::server::repositories
