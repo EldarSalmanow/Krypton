@@ -3,7 +3,7 @@ Course work on the course "Cryptography Basics" of Moscow Aviation Institute (MA
 
 ## Run locally
 
-On a fresh checkout, install the dependencies with `conan install external -s:h build_type=Debug --build=missing`. Configure an MSVC x64 Debug profile with `external/build/generators/conan_toolchain.cmake`.
+On a fresh checkout, install the dependencies with `conan install external -s:h build_type=Debug --build=missing`. Configure an MSVC x64 Debug profile with `external/build/generators/conan_toolchain.cmake` and set `Qt6_ROOT` to your Qt 6.5+ installation.
 
 Build the server from the project root.
 
@@ -20,7 +20,7 @@ docker compose up -d --wait
 
 The server listens at `127.0.0.1:50051` and creates its tables in PostgreSQL on startup.
 
-Build the `krypton_client` target in CLion with a profile that points `Qt6_ROOT` to your Qt 6.5+ installation. Set the Qt `bin` directory in the profile's Qt settings for running the client on Windows. For a server-only profile, set `-DKRYPTON_BUILD_CLIENT=OFF`.
+Build the `krypton_client` target in CLion. Set the Qt `bin` directory in the profile's Qt settings for running the client on Windows.
 
 With the server running, launch the built client from the project root.
 
@@ -36,7 +36,7 @@ For the `krypton_server` run configuration in CLion, use the project root as the
 
 Stop the server with Ctrl+C. Use `docker compose down` to stop the services. PostgreSQL and RabbitMQ data are stored in named volumes.
 
-The server initializes the current schema on startup and uses separate queues for the current cipher-fragment format.
+The server initializes the current schema on startup and uses separate queues for the current cipher-fragment format. Use a fresh PostgreSQL database when switching from the schema with token digests to UUID sessions.
 
 # TODO
 
@@ -48,14 +48,14 @@ The server initializes the current schema on startup and uses separate queues fo
 - [] setup CI pipeline
 
 ### Core
-- [x] Implement Argon2id password hashing and SHA-256 token digests.
-- [x] Test password verification, salt generation, SHA-256 and random tokens.
+- [x] Implement Argon2id password hashing.
+- [x] Test password verification and salt generation.
 - [x] Keep `Krypton::Core` and group implementations into cipher and hashing modules.
 
 ### Server
 - [x] Use [rabbitmq-c](https://github.com/alanxz/rabbitmq-c) for RabbitMQ connections, publishing and consuming.
 - [x] Replace `event_hub` with per-user queues for chat events, contacts and public key exchange. RabbitMQ carries cipher transfers.
-- [x] Use Core for password hashing, token generation and token digests.
+- [x] Use Core for password hashing and PostgreSQL for session token generation.
 - [x] Use a shared PostgreSQL connection pool for direct SQL queries and transactions.
 - [x] Keep SQL and row mapping for users, contacts and chats in repositories.
 - [x] Put configuration, dependency wiring and shutdown in the application module. The RPC module exposes the gRPC endpoints.

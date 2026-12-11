@@ -8,13 +8,12 @@ namespace krypton::server::rpc {
     namespace {
 
         auto WriteAuthResponse(
-            const User &user,
-            const std::string &access_token,
+            const Session &session,
             api::v1::AuthResponse &response
         ) -> void {
-            response.set_access_token(access_token);
-            response.set_user_id(user.id);
-            response.set_login(user.login);
+            response.set_access_token(session.token);
+            response.set_user_id(session.user.id);
+            response.set_login(session.user.login);
         }
 
     } // namespace
@@ -29,9 +28,7 @@ namespace krypton::server::rpc {
         api::v1::AuthResponse *response
     ) -> grpc::Status {
         return RunPublic("Register", *context, [&] {
-            const auto &[user, access_token] = auth_->Register(request->login(), request->password());
-
-            WriteAuthResponse(user, access_token, *response);
+            WriteAuthResponse(auth_->Register(request->login(), request->password()), *response);
         });
     }
 
@@ -41,9 +38,7 @@ namespace krypton::server::rpc {
         api::v1::AuthResponse *response
     ) -> grpc::Status {
         return RunPublic("Login", *context, [&] {
-            const auto &[user, access_token] = auth_->Login(request->login(), request->password());
-
-            WriteAuthResponse(user, access_token, *response);
+            WriteAuthResponse(auth_->Login(request->login(), request->password()), *response);
         });
     }
 

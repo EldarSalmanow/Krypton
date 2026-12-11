@@ -29,12 +29,12 @@ namespace krypton::server::services {
         auto Register(
             const std::string &login,
             const std::string &password
-        ) -> AuthResult;
+        ) -> Session;
 
         auto Login(
             const std::string &login,
             const std::string &password
-        ) -> AuthResult;
+        ) -> Session;
 
         auto Authenticate(
             std::string_view token
@@ -53,7 +53,6 @@ namespace krypton::server::services {
         std::shared_ptr<repositories::UserRepository> users_;
         std::shared_ptr<core::IHasher> hasher_;
         std::shared_ptr<events::EventSubscriptions> events_;
-        std::string dummy_hash_;
     };
 
 } // namespace krypton::server::services

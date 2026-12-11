@@ -4,6 +4,8 @@
 #include <krypton/repositories/models.h>
 #include <krypton/repositories/repository.h>
 
+#include <utility>
+
 
 namespace krypton::server::repositories {
 
@@ -17,9 +19,8 @@ namespace krypton::server::repositories {
         auto Register(
             const std::string &login,
             const std::string &password_hash,
-            const std::string &token_digest,
             std::uint32_t ttl_minutes
-        ) -> User;
+        ) -> Session;
 
         auto FindCredentials(
             const std::string &login
@@ -27,16 +28,15 @@ namespace krypton::server::repositories {
 
         auto ReplaceSession(
             const std::string &user_id,
-            const std::string &token_digest,
             std::uint32_t ttl_minutes
-        ) -> std::vector<ChatPeer>;
+        ) -> std::pair<std::string, std::vector<ChatPeer>>;
 
         auto FindSession(
-            std::string token_digest
+            const std::string &token
         ) -> std::optional<Session>;
 
         auto RevokeSession(
-            const std::string &token_digest
+            const std::string &token
         ) -> std::vector<ChatPeer>;
     };
 

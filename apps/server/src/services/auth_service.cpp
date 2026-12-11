@@ -6,11 +6,6 @@
 
 namespace krypton::server::services {
 
-    namespace {
-        constexpr std::string_view HEX = "0123456789abcdef";
-
-    } // namespace
-
     AuthService::AuthService(
         config::SecurityConfig config,
         std::shared_ptr<repositories::UserRepository> users,
@@ -19,77 +14,65 @@ namespace krypton::server::services {
     ) : config_(config),
         users_(std::move(users)),
         hasher_(std::move(hasher)),
-        events_(std::move(events)),
-        dummy_hash_(hasher_->Hash(core::GenerateToken())) {}
+        events_(std::move(events)) {}
 
     auto AuthService::Register(
         const std::string &login,
         const std::string &password
-    ) -> AuthResult {
+    ) -> Session {
         if (!api::IsValidLogin(login) || !api::IsValidPassword(password)) {
             throw Error(ErrorCode::InvalidArgument, "Invalid login or password");
         }
 
-        const auto token = core::GenerateToken();
-        const auto digest = core::Sha256Hex(token);
         const auto hash = hasher_->Hash(password);
-        const auto user = users_->Register(login, hash, digest, config_.token_ttl_minutes);
 
-        return AuthResult {
-            .user = user,
-            .access_token = token
-        };
+        return users_->Register(login, hash, config_.token_ttl_minutes);
     }
 
     auto AuthService::Login(
         const std::string &login,
         const std::string &password
-    ) -> AuthResult {
+    ) -> Session {
         if (!api::IsValidLogin(login) || !api::IsValidPassword(password)) {
             throw Error(ErrorCode::Unauthenticated, "Invalid login or password");
         }
 
         auto credentials = users_->FindCredentials(login);
 
-        const auto &hash = credentials ? credentials->password_hash : dummy_hash_;
-
-        if (!hasher_->Verify(password, hash) || !credentials) {
+        if (!credentials || !hasher_->Verify(password, credentials->password_hash)) {
             throw Error(ErrorCode::Unauthenticated, "Invalid login or password");
         }
 
-        const auto user = std::move(credentials->user);
-        const auto token = core::GenerateToken();
-        const auto digest = core::Sha256Hex(token);
-        const auto rooms = users_->ReplaceSession(user.id, digest, config_.token_ttl_minutes);
+        auto [token, rooms] = users_->ReplaceSession(credentials->user.id, config_.token_ttl_minutes);
 
         ReportDisconnects(rooms);
 
-        return AuthResult {
-            .user = user,
-            .access_token = token
+        return Session {
+            .user = std::move(credentials->user),
+            .token = std::move(token)
         };
     }
 
     auto AuthService::Authenticate(
         std::string_view token
     ) -> Session {
-        if (token.size() != 64 || token.find_first_not_of(HEX) != token.npos) {
+        if (!api::IsValidUUID(token)) {
             throw Error(ErrorCode::Unauthenticated, "Invalid bearer token");
         }
 
-        const auto session = users_->FindSession(core::Sha256Hex(token));
+        auto session = users_->FindSession(token);
 
         if (!session) {
             throw Error(ErrorCode::Unauthenticated, "Session expired or revoked");
         }
 
-        return *session;
+        return std::move(*session);
     }
 
     auto AuthService::Logout(
         const Session &session
     ) -> void {
-        const auto rooms = users_->RevokeSession(session.token_digest);
+        const auto rooms = users_->RevokeSession(session.token);
 
         ReportDisconnects(rooms);
     }

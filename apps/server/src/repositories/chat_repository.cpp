@@ -133,9 +133,9 @@ namespace krypton::server::repositories {
         return storage_->Transaction([&](pqxx::work &tx) -> std::optional<ChatRoom> {
             const auto active = tx.exec(R"sql(
                 SELECT 1 FROM sessions
-                WHERE token_digest = $1 AND user_id = $2 AND expires_at > clock_timestamp()
+                WHERE token = $1 AND user_id = $2 AND expires_at > clock_timestamp()
                 FOR KEY SHARE
-            )sql", pqxx::params{session.token_digest, session.user.id});
+            )sql", pqxx::params{session.token, session.user.id});
 
             if (active.empty()) {
                 throw Error(ErrorCode::Unauthenticated, "Session expired or revoked");

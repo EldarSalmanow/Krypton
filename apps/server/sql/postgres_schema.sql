@@ -1,4 +1,3 @@
--- 1. Пользователи (логины уникальны, пароли только в хэше)
 CREATE TABLE IF NOT EXISTS users (
     id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     login         text NOT NULL UNIQUE,
@@ -7,7 +6,7 @@ CREATE TABLE IF NOT EXISTS users (
 
 -- 2. Активные сессии (1 активная сессия на пользователя, поддержка Logout и TTL)
 CREATE TABLE IF NOT EXISTS sessions (
-    token_digest text PRIMARY KEY,
+    token        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id      uuid NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
     expires_at   timestamptz NOT NULL
 );

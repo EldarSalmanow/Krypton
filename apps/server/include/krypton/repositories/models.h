@@ -20,12 +20,7 @@ namespace krypton::server {
 
     struct Session {
         User user;
-        std::string token_digest;
-    };
-
-    struct AuthResult {
-        User user;
-        std::string access_token;
+        std::string token;
     };
 
     struct ContactRelation {

@@ -2,7 +2,6 @@
 #define KRYPTON_HASH_H
 
 #include <string>
-#include <string_view>
 
 
 namespace krypton::core {
@@ -33,9 +32,6 @@ namespace krypton::core {
             const std::string &hash
         ) const -> bool override;
     };
-
-    auto Sha256Hex(std::string_view data) -> std::string;
-    auto GenerateToken() -> std::string;
 
 } // namespace krypton::core
 

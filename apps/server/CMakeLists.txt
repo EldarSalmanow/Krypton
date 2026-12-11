@@ -18,6 +18,7 @@ add_executable(krypton_server
         src/events/message_broker.cpp
         src/repositories/chat_repository.cpp
         src/repositories/contact_repository.cpp
+        src/repositories/repository.cpp
         src/repositories/user_repository.cpp
         src/rpc/auth_endpoint.cpp
         src/rpc/chat_endpoint.cpp
