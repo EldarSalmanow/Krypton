@@ -1,5 +1,6 @@
 #include <krypton/core/asymmetric/diffie_hellman.h>
 #include <krypton/core/digest/key_derivation.h>
+#include <krypton/api/protocol.h>
 
 #include <gtest/gtest.h>
 
@@ -9,42 +10,32 @@
 namespace krypton::core {
 
     TEST(DiffieHellmanTest, MatchesSmallReferenceVector) {
-        const DiffieHellmanService service;
         const DHParameters parameters{23, 5};
 
-        EXPECT_EQ(service.ComputeSharedSecret(parameters, 6, 19), BigInt(2));
-        EXPECT_EQ(service.ComputeSharedSecret(parameters, 15, 8), BigInt(2));
+        EXPECT_EQ(DiffieHellmanService::ComputeSharedSecret(parameters, 6, 19), BigInt(2));
+        EXPECT_EQ(DiffieHellmanService::ComputeSharedSecret(parameters, 15, 8), BigInt(2));
     }
 
-    TEST(DiffieHellmanTest, DerivesSameKeyForBothChatParticipants) {
-        const DiffieHellmanService service;
-        const auto &parameters = service.ChatParameters();
-        const auto alice = service.GenerateKeyPair(parameters);
-        const auto bob = service.GenerateKeyPair(parameters);
-        const auto encoded = service.EncodePublicKey(bob.public_key);
+    TEST(DiffieHellmanTest, ComputesSameSecretForBothParticipants) {
+        const DHParameters parameters{BigInt(api::CHAT_DH_PRIME), api::CHAT_DH_GENERATOR};
+        const auto alice = DiffieHellmanService::GenerateKeyPair(parameters, 256);
+        const auto bob = DiffieHellmanService::GenerateKeyPair(parameters, 256);
 
-        EXPECT_EQ(encoded.size(), DH_PUBLIC_KEY_BYTES);
-        EXPECT_EQ(service.DecodePublicKey(encoded), bob.public_key);
-        EXPECT_THROW(service.DecodePublicKey(encoded.substr(1)), std::invalid_argument);
-
-        const auto key = service.DeriveSessionKey(alice, service.DecodePublicKey(encoded), "chat-a");
-        EXPECT_EQ(key.size(), 32);
-        EXPECT_EQ(key, service.DeriveSessionKey(bob, alice.public_key, "chat-a"));
-        EXPECT_NE(key, service.DeriveSessionKey(bob, alice.public_key, "chat-b"));
+        EXPECT_LT(alice.private_key, BigInt(1) << 256);
+        EXPECT_EQ(DiffieHellmanService::ComputeSharedSecret(parameters, alice.private_key, bob.public_key),
+                  DiffieHellmanService::ComputeSharedSecret(parameters, bob.private_key, alice.public_key));
     }
 
     TEST(DiffieHellmanTest, RejectsTrivialAndInvalidSubgroupKeys) {
-        const auto &parameters = DiffieHellmanService::ChatParameters();
+        const DHParameters parameters{23, 2};
 
-        EXPECT_FALSE(DiffieHellmanService::IsValidPublicKey(parameters, 0));
-        EXPECT_FALSE(DiffieHellmanService::IsValidPublicKey(parameters, 1));
-        EXPECT_FALSE(DiffieHellmanService::IsValidPublicKey(parameters, parameters.p - 1));
-        EXPECT_FALSE(DiffieHellmanService::IsValidPublicKey(parameters, parameters.p - 2));
+        for (const int key : {0, 1, 21, 22}) {
+            EXPECT_THROW(DiffieHellmanService::ComputeSharedSecret(parameters, 6, key), std::invalid_argument);
+        }
     }
 
     TEST(DiffieHellmanTest, GeneratesSafePrimeAndGenerator) {
-        const DiffieHellmanService service(primality::PrimalityTestType::MillerRabin, 0.999999, 12);
-        const auto parameters = service.GetParameterGenerator().GenerateParameters();
+        const auto parameters = DiffieHellmanService::GenerateParameters(primality::PrimalityTestType::MillerRabin, 0.999999, 12);
         const BigInt order = (parameters.p - 1) / 2;
 
         EXPECT_EQ(boost::multiprecision::msb(parameters.p) + 1, 12);

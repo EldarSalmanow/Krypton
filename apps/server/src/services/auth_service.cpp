@@ -54,7 +54,7 @@ namespace krypton::server::services {
     }
 
     auto AuthService::Authenticate(
-        std::string_view token
+        const std::string &token
     ) -> Session {
         if (!api::IsValidUUID(token)) {
             throw Error(ErrorCode::Unauthenticated, "Invalid bearer token");

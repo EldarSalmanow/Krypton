@@ -1,7 +1,7 @@
 #include <krypton/client/codec.h>
 
 #include <krypton/api/protocol.h>
-#include <krypton/core/protocols/payload_codec.h>
+#include <krypton/core/base/byte_order.h>
 #include <krypton/core/symmetric/cipher_factory.h>
 
 #include <QBuffer>
@@ -9,12 +9,17 @@
 #include <QFileInfo>
 #include <QImageReader>
 
+#include <algorithm>
+#include <limits>
 #include <stdexcept>
 
 namespace krypton::client {
 
     namespace {
         namespace wire = api::v1;
+
+        constexpr auto LENGTH_BYTES = sizeof(std::uint32_t);
+        constexpr auto HEADER_BYTES = 2 * LENGTH_BYTES;
 
         auto Algorithm(wire::CipherAlgorithm algorithm) -> core::CipherAlgorithm {
             switch (algorithm) {
@@ -111,9 +116,20 @@ namespace krypton::client {
         auto iv = core::CipherFactory::RandomIv(cipher);
         auto context = core::CipherFactory::Create(cipher, key, iv);
         const auto name = message.name.toUtf8();
-        const auto data = std::span(reinterpret_cast<const std::uint8_t *>(message.data.constData()),
-                                    static_cast<std::size_t>(message.data.size()));
-        auto payload = core::EncodePayload({{name.constData(), static_cast<std::size_t>(name.size())}, data});
+        const auto &data = message.data;
+        constexpr auto MAX_LENGTH = std::numeric_limits<std::uint32_t>::max();
+        if (name.size() > MAX_LENGTH || data.size() > MAX_LENGTH) {
+            throw std::invalid_argument("Message is too large");
+        }
+
+        std::vector<std::uint8_t> payload;
+        payload.reserve(HEADER_BYTES + name.size() + data.size());
+        payload.resize(HEADER_BYTES);
+        core::StoreLittleEndian(static_cast<std::uint32_t>(name.size()), std::span(payload).first(LENGTH_BYTES));
+        core::StoreLittleEndian(static_cast<std::uint32_t>(data.size()), std::span(payload).subspan(LENGTH_BYTES));
+        payload.insert(payload.end(), name.begin(), name.end());
+        payload.insert(payload.end(), data.begin(), data.end());
+
         auto encrypted = context.Encrypt(std::move(payload), progress, stop);
         return {std::move(iv), std::move(encrypted)};
     }
@@ -122,11 +138,25 @@ namespace krypton::client {
                         std::span<const std::uint8_t> key, const Progress &progress,
                         std::stop_token stop) -> Message {
         auto context = core::CipherFactory::Create(Settings(settings), key, packet.iv);
-        const auto data = context.Decrypt(std::move(packet.ciphertext), progress, stop);
-        const auto payload = core::DecodePayload(data);
+        const auto plaintext = context.Decrypt(std::move(packet.ciphertext), progress, stop);
+        const auto bytes = std::span(plaintext);
+        if (bytes.size() < HEADER_BYTES) {
+            throw std::invalid_argument("Invalid message header");
+        }
+        const auto name_size = core::LoadLittleEndian<std::uint32_t>(bytes.first(LENGTH_BYTES));
+        const auto data_size = core::LoadLittleEndian<std::uint32_t>(bytes.subspan(LENGTH_BYTES, LENGTH_BYTES));
+        const auto body = bytes.subspan(HEADER_BYTES);
+        if (name_size > body.size() || data_size > body.size() - name_size) {
+            throw std::invalid_argument("Invalid message length");
+        }
+        if (!std::ranges::all_of(body.subspan(name_size + std::size_t(data_size)), [](auto byte) { return byte == 0; })) {
+            throw std::invalid_argument("Invalid message padding");
+        }
+
+        const auto *name = reinterpret_cast<const char *>(body.data());
         return {
-            QFileInfo(QString::fromUtf8(payload.name.data(), static_cast<qsizetype>(payload.name.size()))).fileName(),
-            QByteArray(reinterpret_cast<const char *>(payload.data.data()), static_cast<qsizetype>(payload.data.size()))
+            QFileInfo(QString::fromUtf8(name, name_size)).fileName(),
+            QByteArray(name + name_size, data_size)
         };
     }
 

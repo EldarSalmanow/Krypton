@@ -2,7 +2,7 @@
 
 #include <krypton/api/protocol.h>
 
-#include <krypton/core/asymmetric/diffie_hellman.h>
+#include <krypton/core/math/number_theory.h>
 
 #include <krypton/repositories/chat_repository.h>
 #include <krypton/server/error.h>
@@ -114,9 +114,14 @@ namespace krypton::server::services {
         const std::string &public_key
     ) -> void {
         const auto room = ConnectedChat(session.user, chat_id);
-        const auto key = core::DiffieHellmanService::DecodePublicKey(public_key);
-
-        if (!core::DiffieHellmanService::IsValidPublicKey(core::DiffieHellmanService::ChatParameters(), key)) {
+        if (public_key.size() != api::CHAT_DH_PUBLIC_KEY_BYTES) {
+            throw Error(ErrorCode::InvalidArgument, "Invalid Diffie-Hellman public key size");
+        }
+        static const core::BigInt prime(api::CHAT_DH_PRIME);
+        const auto key = core::math::DecodeBigEndian({
+            reinterpret_cast<const std::uint8_t *>(public_key.data()), public_key.size()
+        });
+        if (key <= 1 || key >= prime - 1 || core::math::JacobiSymbol(key, prime) != 1) {
             throw Error(ErrorCode::InvalidArgument, "Invalid Diffie-Hellman public key");
         }
 

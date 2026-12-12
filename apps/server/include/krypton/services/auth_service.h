@@ -37,7 +37,7 @@ namespace krypton::server::services {
         ) -> Session;
 
         auto Authenticate(
-            std::string_view token
+            const std::string &token
         ) -> Session;
 
         auto Logout(

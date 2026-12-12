@@ -64,7 +64,7 @@ namespace krypton::server::rpc {
                 throw Error(ErrorCode::Unauthenticated, "Bearer token is required");
             }
 
-            return auth.Authenticate(*token);
+            return auth.Authenticate(token->data());
         }
 
         auto MapException(

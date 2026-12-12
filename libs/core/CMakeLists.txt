@@ -10,8 +10,6 @@ add_library(krypton_core STATIC
         src/math/primality_test.cpp
         src/math/primitive_root.cpp
 
-        src/protocols/payload_codec.cpp
-
         src/symmetric/algorithms/mac_guffin_algorithm.cpp
         src/symmetric/algorithms/rc6_algorithm.cpp
         src/symmetric/modes/cipher_mode.cpp

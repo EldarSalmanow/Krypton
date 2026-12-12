@@ -16,6 +16,10 @@ namespace krypton::api {
     inline constexpr std::size_t MAX_CIPHER_PACKET_BYTES = MAX_ATTACHMENT_BYTES + CIPHER_CHUNK_BYTES;
     inline constexpr std::size_t MAX_CIPHER_CHUNKS = (MAX_CIPHER_PACKET_BYTES + CIPHER_CHUNK_BYTES - 1) / CIPHER_CHUNK_BYTES;
 
+    inline constexpr std::size_t CHAT_DH_PUBLIC_KEY_BYTES = 256;
+    inline constexpr unsigned CHAT_DH_GENERATOR = 2;
+    extern const char CHAT_DH_PRIME[];
+
     inline constexpr std::string_view AUTH_METADATA_KEY = "authorization";
     inline constexpr std::string_view AUTH_BEARER_PREFIX = "Bearer ";
 

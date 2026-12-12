@@ -2,7 +2,6 @@
 #define KRYPTON_PARALLEL_FOR_H
 
 #include <algorithm>
-#include <cstddef>
 #include <cstdint>
 #include <future>
 #include <thread>

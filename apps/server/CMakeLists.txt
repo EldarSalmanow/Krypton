@@ -14,8 +14,8 @@ add_executable(krypton_server
         src/server/application.cpp
         src/server/options.cpp
         src/config/config.cpp
-        src/events/event_subscriptions.cpp
-        src/events/message_broker.cpp
+        src/messaging/notifications.cpp
+        src/messaging/broker.cpp
         src/repositories/chat_repository.cpp
         src/repositories/contact_repository.cpp
         src/repositories/repository.cpp

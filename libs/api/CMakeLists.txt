@@ -12,7 +12,7 @@ find_program(PROTOC_EXECUTABLE protoc REQUIRED)
 set(GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
 file(MAKE_DIRECTORY "${GENERATED_DIR}")
 
-foreach(NAME auth chat contacts)
+foreach(NAME auth chat contact notification)
     list(APPEND PROTO_FILES "${CMAKE_CURRENT_SOURCE_DIR}/proto/${NAME}.proto")
     list(APPEND PROTO_OUTPUTS
             "${GENERATED_DIR}/${NAME}.pb.cc"
