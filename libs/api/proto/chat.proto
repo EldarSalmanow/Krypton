@@ -12,9 +12,9 @@ service ChatService {
   rpc LeaveChat (LeaveChatRequest) returns (google.protobuf.Empty);
 
   rpc SendPublicKey (SendPublicKeyRequest) returns (google.protobuf.Empty);
-  rpc UploadCipherStream (stream CipherFragment) returns (google.protobuf.Empty);
 
-  rpc SubscribeEvents (google.protobuf.Empty) returns (stream ServerEvent);
+  rpc UploadCipherStream (stream CipherFragment) returns (google.protobuf.Empty);
+  rpc ReceiveCipherStream (google.protobuf.Empty) returns (stream CipherFragment);
 }
 
 enum CipherAlgorithm {
