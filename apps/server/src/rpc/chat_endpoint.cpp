@@ -88,7 +88,7 @@ namespace krypton::server::rpc {
         google::protobuf::Empty *
     ) -> grpc::Status {
         return RunAuthorized("SendPublicKey", *context, *auth_, [&] (const AuthContext &auth_context) {
-            chats_->SendPublicKey(auth_context.session, request->chat_id(), request->public_key());
+            chats_->SendPublicKey(auth_context.session.user, request->chat_id(), request->public_key());
         });
     }
 

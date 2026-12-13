@@ -151,28 +151,4 @@ namespace krypton::server::messaging {
         return queue->Push(std::move(notification));
     }
 
-    auto NotificationHub::NotifyContactsChanged(
-        const std::string &user_id
-    ) -> void {
-        QueuedNotification notification;
-
-        notification.payload.mutable_contacts_updated();
-
-        Publish(user_id, std::move(notification));
-    }
-
-    auto NotificationHub::NotifyChatEvent(
-        const std::string &user_id,
-        const std::string &chat_id,
-        api::v1::ChatUpdatedNotification::Type type
-    ) -> void {
-        QueuedNotification notification;
-
-        auto *chat_updated_notification = notification.payload.mutable_chat_updated();
-        chat_updated_notification->set_chat_id(chat_id);
-        chat_updated_notification->set_type(type);
-
-        Publish(user_id, std::move(notification));
-    }
-
 } // namespace krypton::server::messaging

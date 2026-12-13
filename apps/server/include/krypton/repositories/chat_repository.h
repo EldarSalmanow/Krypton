@@ -38,7 +38,12 @@ namespace krypton::server::repositories {
             const User &user
         ) -> std::vector<ChatRoom>;
 
-        auto Find(
+        auto RequireConnected(
+            const User &user,
+            const std::string &chat_id
+        ) -> ChatRoom;
+
+        virtual auto Find(
             const User &user,
             const std::string &chat_id
         ) -> std::optional<ChatRoom>;

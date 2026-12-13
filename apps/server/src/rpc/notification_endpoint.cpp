@@ -1,5 +1,7 @@
 #include <krypton/rpc/notification_endpoint.h>
 
+#include <krypton/api/protocol.h>
+
 #include <krypton/rpc/middlewares.h>
 
 
@@ -23,12 +25,12 @@ namespace krypton::server::rpc {
         grpc::ServerWriter<api::v1::Notification> *writer
     ) -> grpc::Status {
         return RunAuthorized("Subscribe", *context, *auth_, [&] (AuthContext &auth_context) {
-            writer->SendInitialMetadata();
-
             notifications_->Stream(
                 auth_context.session.user,
-                [context] {
-                    return context->IsCancelled();
+                [&] {
+                    context->AddInitialMetadata(api::STREAM_READY_METADATA_KEY, "1");
+
+                    writer->SendInitialMetadata();
                 },
                 [&] (const bool has_event) {
                     auth_context.RefreshIf(has_event, 2s);

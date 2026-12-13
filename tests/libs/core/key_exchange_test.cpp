@@ -1,6 +1,6 @@
 #include <krypton/core/asymmetric/diffie_hellman.h>
 #include <krypton/core/digest/key_derivation.h>
-#include <krypton/api/protocol.h>
+#include <krypton/api/cipher.h>
 
 #include <gtest/gtest.h>
 

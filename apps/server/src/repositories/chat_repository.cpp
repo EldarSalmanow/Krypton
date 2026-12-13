@@ -1,7 +1,11 @@
 #include <krypton/repositories/chat_repository.h>
+
+#include <krypton/api/validation.h>
+
 #include <krypton/server/error.h>
 
 #include <utility>
+
 
 namespace krypton::server::repositories {
 
@@ -235,6 +239,27 @@ namespace krypton::server::repositories {
         }
 
         return rooms;
+    }
+
+    auto ChatRepository::RequireConnected(
+        const User &user,
+        const std::string &chat_id
+    ) -> ChatRoom {
+        if (!api::IsValidUUID(chat_id)) {
+            throw Error(ErrorCode::InvalidArgument, "Invalid chat ID");
+        }
+
+        auto room = Find(user, chat_id);
+
+        if (!room) {
+            throw Error(ErrorCode::NotFound, "Chat not found");
+        }
+
+        if (!room->BothConnected()) {
+            throw Error(ErrorCode::FailedPrecondition, "Both participants must be connected to the chat");
+        }
+
+        return std::move(*room);
     }
 
     auto ChatRepository::Find(

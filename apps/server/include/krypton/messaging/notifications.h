@@ -75,16 +75,6 @@ namespace krypton::server::messaging {
             QueuedNotification notification
         ) -> bool;
 
-        auto NotifyContactsChanged(
-            const std::string &user_id
-        ) -> void;
-
-        auto NotifyChatEvent(
-            const std::string &user_id,
-            const std::string &chat_id,
-            api::v1::ChatUpdatedNotification::Type type
-        ) -> void;
-
     private:
         std::mutex mutex_;
         std::unordered_map<std::string, std::weak_ptr<NotificationQueue>> active_streams_;

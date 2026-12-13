@@ -16,3 +16,31 @@ target_link_libraries(krypton_tests PRIVATE
 
 include(GoogleTest)
 gtest_discover_tests(krypton_tests)
+
+add_executable(krypton_server_tests
+        server/notification_service_test.cpp
+        server/transfer_service_test.cpp
+        ../apps/server/src/messaging/broker.cpp
+        ../apps/server/src/messaging/notifications.cpp
+        ../apps/server/src/repositories/repository.cpp
+        ../apps/server/src/repositories/chat_repository.cpp
+        ../apps/server/src/services/chat_service.cpp
+        ../apps/server/src/services/notification_service.cpp
+        ../apps/server/src/services/transfer_service.cpp
+)
+
+target_include_directories(krypton_server_tests PRIVATE ../apps/server/include)
+
+target_link_libraries(krypton_server_tests PRIVATE
+        Krypton::API
+        libpqxx::pqxx
+        rabbitmq::rabbitmq-static
+        spdlog::spdlog
+        GTest::gtest_main
+)
+
+if(WIN32)
+    target_compile_definitions(krypton_server_tests PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+endif()
+
+gtest_discover_tests(krypton_server_tests)

@@ -23,10 +23,14 @@ add_executable(krypton_server
         src/rpc/auth_endpoint.cpp
         src/rpc/chat_endpoint.cpp
         src/rpc/contact_endpoint.cpp
+        src/rpc/notification_endpoint.cpp
+        src/rpc/transfer_endpoint.cpp
         src/rpc/middlewares.cpp
         src/services/auth_service.cpp
         src/services/chat_service.cpp
         src/services/contact_service.cpp
+        src/services/notification_service.cpp
+        src/services/transfer_service.cpp
         src/storage/postgres_storage.cpp
 )
 
