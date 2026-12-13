@@ -1,11 +1,9 @@
 #include <krypton/server/application.h>
 
-#include <krypton/repositories/chat_repository.h>
-#include <krypton/repositories/contact_repository.h>
-#include <krypton/repositories/user_repository.h>
 #include <krypton/rpc/auth_endpoint.h>
 #include <krypton/rpc/chat_endpoint.h>
 #include <krypton/rpc/contact_endpoint.h>
+#include <krypton/rpc/notification_endpoint.h>
 #include <krypton/server/options.h>
 #include <krypton/storage/postgres_storage.h>
 
@@ -19,12 +17,7 @@
 #include <windows.h>
 #endif
 
-#include <atomic>
-#include <chrono>
 #include <csignal>
-#include <iostream>
-#include <stdexcept>
-#include <thread>
 
 
 namespace krypton::server {
@@ -57,8 +50,8 @@ namespace krypton::server {
                 di::bind<config::SecurityConfig>.to(config.security),
                 di::bind<storage::IPostgresStorage>.to(std::move(database)),
                 di::bind<core::IHasher>.to<core::Argon2Hasher>().in(di::singleton),
-                di::bind<events::IMessageBroker>.to<events::RabbitBroker>().in(di::singleton),
-                di::bind<events::EventSubscriptions>.in(di::singleton),
+                di::bind<messaging::IMessageBroker>.to<messaging::RabbitBroker>().in(di::singleton),
+                di::bind<messaging::NotificationHub>.in(di::singleton),
                 di::bind<services::AuthService>.in(di::singleton)
             );
         }
@@ -106,6 +99,7 @@ namespace krypton::server {
         services.push_back(injector.create<std::unique_ptr<rpc::AuthEndpoint>>());
         services.push_back(injector.create<std::unique_ptr<rpc::ContactEndpoint>>());
         services.push_back(injector.create<std::unique_ptr<rpc::ChatEndpoint>>());
+        services.push_back(injector.create<std::unique_ptr<rpc::NotificationEndpoint>>());
 
         grpc::ServerBuilder builder;
         builder.AddListeningPort(config_.network.listen_address, grpc::InsecureServerCredentials());

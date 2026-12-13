@@ -11,13 +11,15 @@ namespace krypton::server {
         FailedPrecondition, ResourceExhausted, Unavailable, Cancelled
     };
 
-    class Error final : public std::runtime_error {
+    class Error : public std::runtime_error {
     public:
         Error(
-            ErrorCode code,
+            const ErrorCode code,
             const char *message
-        ) : std::runtime_error(message), code_(code) {}
+        ) : std::runtime_error(message),
+            code_(code) {}
 
+    public:
         auto Code() const -> ErrorCode {
             return code_;
         }

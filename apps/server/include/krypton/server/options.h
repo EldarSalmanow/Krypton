@@ -20,6 +20,6 @@ namespace krypton::server {
         ) const -> std::optional<CommandLineOptions>;
     };
 
-}
+} // namespace krypton::server
 
 #endif //KRYPTON_SERVER_OPTIONS_H
