@@ -1,68 +1,94 @@
 #ifndef KRYPTON_API_TRANSFER_H
 #define KRYPTON_API_TRANSFER_H
 
-#include <chat.pb.h>
+#include <transfer.pb.h>
 
-#include <functional>
+#include <cstdint>
 #include <string>
 #include <vector>
 
+
 namespace krypton::api {
 
-    struct CipherPacket {
+    inline constexpr std::size_t MAX_FILE_SIZE = 64 * 1024 * 1024;
+    inline constexpr std::size_t FRAGMENT_SIZE = 512 * 1024;
+    inline constexpr std::size_t MAX_DATA_SIZE = MAX_FILE_SIZE + FRAGMENT_SIZE;
+    inline constexpr std::size_t MAX_FRAGMENTS = (MAX_DATA_SIZE + FRAGMENT_SIZE - 1) / FRAGMENT_SIZE;
+
+    struct EncryptedData {
         std::vector<std::uint8_t> iv;
-        std::vector<std::uint8_t> ciphertext;
+        std::vector<std::uint8_t> data;
     };
 
-    [[nodiscard]] auto IsFirstCipherFragment(const v1::CipherFragment &fragment) -> bool;
-
-    // Валидирует порядок, размер чанков и размер IV (используется и сервером, и клиентом)
-    class TransferSequence {
+    class Transfer {
     public:
-        TransferSequence(const v1::CipherFragment &first, std::size_t expected_iv_size);
-
-        auto Push(const v1::CipherFragment &fragment) -> bool;
-
+        [[nodiscard]] auto IsComplete() const noexcept -> bool;
         [[nodiscard]] auto Progress() const noexcept -> double;
-        [[nodiscard]] auto HasAllChunks() const noexcept -> bool;
-        [[nodiscard]] auto State() const noexcept -> v1::TransferState;
-        [[nodiscard]] auto MakeTerminal(v1::TransferState state) const -> v1::CipherFragment;
+
+        [[nodiscard]] auto Total() const noexcept -> std::uint32_t;
+        [[nodiscard]] auto Processed() const noexcept -> std::uint32_t;
+
+        [[nodiscard]] auto ChatId() const noexcept -> const std::string &;
+        [[nodiscard]] auto Id() const noexcept -> const std::string &;
+
+    protected:
+        Transfer() = default;
+        ~Transfer() = default;
+
+        auto Initialize(
+            std::string chat_id,
+            std::string transfer_id,
+            std::uint32_t total
+        ) -> void;
+
+        auto Advance() -> void;
 
     private:
-        [[nodiscard]] auto IsValidNext(const v1::CipherFragment &fragment) const -> bool;
-
         std::string chat_id_;
         std::string transfer_id_;
-        std::size_t iv_size_;
-        std::uint64_t total_;
-        std::uint64_t next_ = 0;
-        v1::TransferState state_ = v1::TRANSFER_DATA;
+        std::uint32_t total_ = 0;
+        std::uint32_t processed_ = 0;
     };
 
-    // Клиентский сборщик входящего потока фрагментов в целый CipherPacket
-    class FragmentAssembler {
+    class TransferWriter final : public Transfer {
     public:
-        FragmentAssembler(const v1::CipherFragment &first, std::size_t expected_iv_size);
+        // Исходные данные должны оставаться неизменными до конца передачи.
+        TransferWriter(
+            std::string chat_id,
+            std::string transfer_id,
+            const EncryptedData &data
+        );
 
-        auto Push(const v1::CipherFragment &fragment) -> bool;
+        TransferWriter(std::string, std::string, const EncryptedData &&) = delete;
 
-        [[nodiscard]] auto Progress() const noexcept -> double;
-        [[nodiscard]] auto State() const noexcept -> v1::TransferState;
-        [[nodiscard]] auto TakePacket() && -> CipherPacket;
+    public:
+        [[nodiscard]] auto Next(
+            v1::Fragment &fragment
+        ) -> bool;
 
     private:
-        TransferSequence sequence_;
-        CipherPacket packet_;
+        const EncryptedData &data_;
     };
 
-    // Нарезает CipherPacket на чанки TRANSFER_DATA.
-    // Важно: финальный TRANSFER_COMPLETED синтезируется сервером после получения всех чанков.
-    auto WriteCipherFragments(
-        const std::string &chat_id,
-        const std::string &transfer_id,
-        const CipherPacket &packet,
-        const std::function<bool(const v1::CipherFragment &, double)> &write
-    ) -> bool;
+    class TransferReader final : public Transfer {
+    public:
+        explicit TransferReader(std::size_t iv_size);
+
+    public:
+        // Обе перегрузки принимают только DATA и проверяют последовательность.
+        auto Read(
+            const v1::Fragment &fragment
+        ) -> void;
+
+        // Для сборки всех фрагментов одной передачи используется один и тот же result.
+        auto Read(
+            const v1::Fragment &fragment,
+            EncryptedData &result
+        ) -> void;
+
+    private:
+        std::size_t iv_size_;
+    };
 
 } // namespace krypton::api
 

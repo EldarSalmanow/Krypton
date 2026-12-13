@@ -1,0 +1,24 @@
+syntax = "proto3";
+package krypton.api.v1;
+
+import "google/protobuf/empty.proto";
+
+service TransferService {
+  rpc Upload (stream Fragment) returns (google.protobuf.Empty);
+  rpc Receive (google.protobuf.Empty) returns (stream Fragment);
+}
+
+enum FragmentType {
+  DATA = 0;
+  ABORT = 1;
+}
+
+message Fragment {
+  string chat_id = 1;
+  string transfer_id = 2;
+  uint32 index = 3;
+  uint32 count = 4;
+  bytes iv = 5;
+  bytes data = 6;
+  FragmentType type = 7;
+}

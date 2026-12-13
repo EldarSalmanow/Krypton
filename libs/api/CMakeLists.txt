@@ -12,7 +12,7 @@ find_program(PROTOC_EXECUTABLE protoc REQUIRED)
 set(GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
 file(MAKE_DIRECTORY "${GENERATED_DIR}")
 
-foreach(NAME auth chat contact notification)
+foreach(NAME auth chat contact notification transfer)
     list(APPEND PROTO_FILES "${CMAKE_CURRENT_SOURCE_DIR}/proto/${NAME}.proto")
     list(APPEND PROTO_OUTPUTS
             "${GENERATED_DIR}/${NAME}.pb.cc"
@@ -37,7 +37,9 @@ add_custom_command(
 )
 
 add_library(krypton_api STATIC
+        src/cipher.cpp
         src/protocol.cpp
+        src/validation.cpp
         src/transfer.cpp
 
         ${PROTO_OUTPUTS}
