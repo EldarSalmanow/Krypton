@@ -3,7 +3,6 @@
 
 #include <transfer.pb.h>
 
-#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -21,20 +20,26 @@ namespace krypton::api {
     };
 
     class Transfer {
-    public:
-        [[nodiscard]] auto IsComplete() const noexcept -> bool;
-        [[nodiscard]] auto Progress() const noexcept -> double;
-
-        [[nodiscard]] auto Total() const noexcept -> std::uint32_t;
-        [[nodiscard]] auto Processed() const noexcept -> std::uint32_t;
-
-        [[nodiscard]] auto ChatId() const noexcept -> const std::string &;
-        [[nodiscard]] auto Id() const noexcept -> const std::string &;
+    protected:
+        Transfer();
 
     protected:
-        Transfer() = default;
-        ~Transfer() = default;
+        ~Transfer();
 
+    public:
+        auto IsComplete() const noexcept -> bool;
+
+        auto Progress() const noexcept -> double;
+
+        auto Total() const noexcept -> std::uint32_t;
+
+        auto Processed() const noexcept -> std::uint32_t;
+
+        auto ChatId() const noexcept -> const std::string &;
+
+        auto Id() const noexcept -> const std::string &;
+
+    protected:
         auto Initialize(
             std::string chat_id,
             std::string transfer_id,
@@ -50,19 +55,22 @@ namespace krypton::api {
         std::uint32_t processed_ = 0;
     };
 
-    class TransferWriter final : public Transfer {
+    class TransferWriter : public Transfer {
     public:
-        // Исходные данные должны оставаться неизменными до конца передачи.
         TransferWriter(
             std::string chat_id,
             std::string transfer_id,
             const EncryptedData &data
         );
 
-        TransferWriter(std::string, std::string, const EncryptedData &&) = delete;
+        TransferWriter(
+            std::string chat_id,
+            std::string transfer_data,
+            const EncryptedData &&data
+        ) = delete;
 
     public:
-        [[nodiscard]] auto Next(
+        auto Next(
             v1::Fragment &fragment
         ) -> bool;
 
@@ -70,17 +78,17 @@ namespace krypton::api {
         const EncryptedData &data_;
     };
 
-    class TransferReader final : public Transfer {
+    class TransferReader : public Transfer {
     public:
-        explicit TransferReader(std::size_t iv_size);
+        explicit TransferReader(
+            std::size_t iv_size
+        );
 
     public:
-        // Обе перегрузки принимают только DATA и проверяют последовательность.
         auto Read(
             const v1::Fragment &fragment
         ) -> void;
 
-        // Для сборки всех фрагментов одной передачи используется один и тот же result.
         auto Read(
             const v1::Fragment &fragment,
             EncryptedData &result

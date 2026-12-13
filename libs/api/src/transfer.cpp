@@ -1,34 +1,12 @@
 #include <krypton/api/transfer.h>
 #include <krypton/api/validation.h>
 
-#include <algorithm>
-#include <stdexcept>
-#include <utility>
-
 
 namespace krypton::api {
 
-    auto Transfer::Initialize(
-        std::string chat_id,
-        std::string transfer_id,
-        std::uint32_t total
-    ) -> void {
-        if (!IsValidUUID(chat_id) || !IsValidUUID(transfer_id)) {
-            throw std::invalid_argument("Invalid chat or transfer ID");
-        }
+    Transfer::Transfer() = default;
 
-        if (total == 0 || total > MAX_FRAGMENTS) {
-            throw std::invalid_argument("Invalid fragment count");
-        }
-
-        chat_id_ = std::move(chat_id);
-        transfer_id_ = std::move(transfer_id);
-        total_ = total;
-    }
-
-    auto Transfer::Advance() -> void {
-        ++processed_;
-    }
+    Transfer::~Transfer() = default;
 
     auto Transfer::IsComplete() const noexcept -> bool {
         return total_ != 0 && processed_ == total_;
@@ -56,6 +34,28 @@ namespace krypton::api {
 
     auto Transfer::Id() const noexcept -> const std::string & {
         return transfer_id_;
+    }
+
+    auto Transfer::Initialize(
+        std::string chat_id,
+        std::string transfer_id,
+        std::uint32_t total
+    ) -> void {
+        if (!IsValidUUID(chat_id) || !IsValidUUID(transfer_id)) {
+            throw std::invalid_argument("Invalid chat or transfer ID");
+        }
+
+        if (total == 0 || total > MAX_FRAGMENTS) {
+            throw std::invalid_argument("Invalid fragment count");
+        }
+
+        chat_id_ = std::move(chat_id);
+        transfer_id_ = std::move(transfer_id);
+        total_ = total;
+    }
+
+    auto Transfer::Advance() -> void {
+        ++processed_;
     }
 
     TransferWriter::TransferWriter(
@@ -95,6 +95,7 @@ namespace krypton::api {
         }
 
         fragment.set_data(data_.data.data() + offset, size);
+
         Advance();
 
         return true;
@@ -158,6 +159,7 @@ namespace krypton::api {
         }
 
         const auto &bytes = fragment.data();
+
         result.data.insert(result.data.end(), bytes.begin(), bytes.end());
     }
 

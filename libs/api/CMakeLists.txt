@@ -45,14 +45,14 @@ add_library(krypton_api STATIC
         ${PROTO_OUTPUTS}
 )
 
-target_link_libraries(krypton_api PUBLIC
-        gRPC::grpc++
-        protobuf::libprotobuf
-)
-
 target_include_directories(krypton_api PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<BUILD_INTERFACE:${GENERATED_DIR}>
+)
+
+target_link_libraries(krypton_api PUBLIC
+        gRPC::grpc++
+        protobuf::libprotobuf
 )
 
 add_library(Krypton::API ALIAS krypton_api)

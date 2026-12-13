@@ -19,7 +19,9 @@ namespace krypton::api {
         "DE2BCBF6955817183995497CEA956AE515D2261898FA0510"
         "15728E5A8AACAA68FFFFFFFFFFFFFFFF";
 
-    auto IsValidCipherSettings(const v1::CipherSettings &cipher) -> bool {
+    auto IsValidCipherSettings(
+        const v1::CipherSettings &cipher
+    ) -> bool {
         return v1::CipherAlgorithm_IsValid(cipher.algorithm()) &&
                cipher.algorithm() != v1::CIPHER_ALGORITHM_UNSPECIFIED &&
                v1::CipherMode_IsValid(cipher.mode()) &&
@@ -28,52 +30,102 @@ namespace krypton::api {
                cipher.padding() != v1::PADDING_MODE_UNSPECIFIED;
     }
 
-    auto IvSize(const v1::CipherSettings &cipher) -> std::size_t {
+    auto IvSize(
+        const v1::CipherSettings &cipher
+    ) -> std::size_t {
         if (!IsValidCipherSettings(cipher)) {
             throw std::invalid_argument("Invalid cipher settings");
         }
+
         if (cipher.mode() == v1::CIPHER_MODE_ECB) {
             return 0;
         }
+
         switch (cipher.algorithm()) {
-            case v1::CIPHER_ALGORITHM_MACGUFFIN: return 8;
-            case v1::CIPHER_ALGORITHM_RC6:       return 16;
-            default: throw std::invalid_argument("Unsupported cipher algorithm");
+            case v1::CIPHER_ALGORITHM_MACGUFFIN: {
+                return 8;
+            }
+            case v1::CIPHER_ALGORITHM_RC6: {
+                return 16;
+            }
+            default: {
+                throw std::invalid_argument("Unsupported cipher algorithm");
+            }
         }
     }
 
-    auto ToString(v1::CipherAlgorithm algorithm) -> std::string_view {
+    auto ToString(
+        v1::CipherAlgorithm algorithm
+    ) -> std::string_view {
         switch (algorithm) {
-            case v1::CIPHER_ALGORITHM_MACGUFFIN: return "MacGuffin";
-            case v1::CIPHER_ALGORITHM_RC6:       return "RC6";
-            default:                             return "Unknown";
+            case v1::CIPHER_ALGORITHM_MACGUFFIN: {
+                return "MacGuffin";
+            }
+            case v1::CIPHER_ALGORITHM_RC6: {
+                return "RC6";
+            }
+            default: {
+                return "Unknown";
+            }
         }
     }
 
-    auto ToString(v1::CipherMode mode) -> std::string_view {
+    auto ToString(
+        v1::CipherMode mode
+    ) -> std::string_view {
         switch (mode) {
-            case v1::CIPHER_MODE_ECB:          return "ECB";
-            case v1::CIPHER_MODE_CBC:          return "CBC";
-            case v1::CIPHER_MODE_PCBC:         return "PCBC";
-            case v1::CIPHER_MODE_CFB:          return "CFB";
-            case v1::CIPHER_MODE_OFB:          return "OFB";
-            case v1::CIPHER_MODE_CTR:          return "CTR";
-            case v1::CIPHER_MODE_RANDOM_DELTA: return "Random Delta";
-            default:                           return "Unknown";
+            case v1::CIPHER_MODE_ECB: {
+                return "ECB";
+            }
+            case v1::CIPHER_MODE_CBC: {
+                return "CBC";
+            }
+            case v1::CIPHER_MODE_PCBC: {
+                return "PCBC";
+            }
+            case v1::CIPHER_MODE_CFB: {
+                return "CFB";
+            }
+            case v1::CIPHER_MODE_OFB: {
+                return "OFB";
+            }
+            case v1::CIPHER_MODE_CTR: {
+                return "CTR";
+            }
+            case v1::CIPHER_MODE_RANDOM_DELTA: {
+                return "Random Delta";
+            }
+            default: {
+                return "Unknown";
+            }
         }
     }
 
-    auto ToString(v1::PaddingMode padding) -> std::string_view {
+    auto ToString(
+        v1::PaddingMode padding
+    ) -> std::string_view {
         switch (padding) {
-            case v1::PADDING_MODE_ANSI_X923: return "ANSI X.923";
-            case v1::PADDING_MODE_ISO_10126: return "ISO 10126";
-            case v1::PADDING_MODE_PKCS7:     return "PKCS7";
-            case v1::PADDING_MODE_ZEROS:     return "Zeros";
-            default:                         return "Unknown";
+            case v1::PADDING_MODE_ANSI_X923: {
+                return "ANSI X.923";
+            }
+            case v1::PADDING_MODE_ISO_10126: {
+                return "ISO 10126";
+            }
+            case v1::PADDING_MODE_PKCS7: {
+                return "PKCS7";
+            }
+            case v1::PADDING_MODE_ZEROS: {
+                return "Zeros";
+            }
+            default: {
+                return "Unknown";
+            }
         }
     }
 
-    auto FormatCipherSummary(const v1::CipherSettings &cipher) -> std::string {
+    auto FormatCipherSummary(
+        const v1::CipherSettings &cipher
+    ) -> std::string {
         std::string result;
         result.reserve(40);
         result.append(ToString(cipher.algorithm()));
@@ -81,6 +133,7 @@ namespace krypton::api {
         result.append(ToString(cipher.mode()));
         result.append(" / ");
         result.append(ToString(cipher.padding()));
+
         return result;
     }
 

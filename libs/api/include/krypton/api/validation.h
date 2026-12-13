@@ -6,9 +6,17 @@
 
 namespace krypton::api {
 
-    [[nodiscard]] auto IsValidUUID(std::string_view value) -> bool;
-    [[nodiscard]] auto IsValidLogin(std::string_view login) -> bool;
-    [[nodiscard]] auto IsValidPassword(std::string_view password) -> bool;
+    auto IsValidUUID(
+        std::string_view value
+    ) -> bool;
+
+    auto IsValidLogin(
+        std::string_view login
+    ) -> bool;
+
+    auto IsValidPassword(
+        std::string_view password
+    ) -> bool;
 
 } // namespace krypton::api
 
