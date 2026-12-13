@@ -134,6 +134,17 @@ namespace krypton::server::rpc {
         return session;
     }
 
+    auto AuthContext::RefreshIf(
+        bool force,
+        std::chrono::milliseconds interval
+    ) -> const Session & {
+        if (force) {
+            Refresh();
+        } else {
+            RefreshIfDue(interval);
+        }
+    }
+
     auto AuthContext::RefreshIfDue(
         std::chrono::milliseconds interval
     ) -> const Session & {

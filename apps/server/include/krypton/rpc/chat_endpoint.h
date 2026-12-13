@@ -14,6 +14,7 @@ namespace krypton::server::services {
 
 namespace krypton::server::rpc {
 
+    // TODO: rename UploadCipherStream & ReceiveCipherStream?
     class ChatEndpoint : public api::v1::ChatService::Service {
     public:
         ChatEndpoint(
@@ -64,10 +65,10 @@ namespace krypton::server::rpc {
             google::protobuf::Empty *
         ) -> grpc::Status override;
 
-        auto SubscribeEvents(
+        auto ReceiveCipherStream(
             grpc::ServerContext *,
             const google::protobuf::Empty *,
-            grpc::ServerWriter<api::v1::ServerEvent> *
+            grpc::ServerWriter<api::v1::CipherFragment> *
         ) -> grpc::Status override;
 
     private:

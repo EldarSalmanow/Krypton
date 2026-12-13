@@ -3,7 +3,7 @@
 
 #include <krypton/services/contact_service.h>
 
-#include <contacts.grpc.pb.h>
+#include <contact.grpc.pb.h>
 
 
 namespace krypton::server::services {

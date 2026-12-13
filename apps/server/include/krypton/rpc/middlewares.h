@@ -29,6 +29,11 @@ namespace krypton::server::rpc {
 
         auto Refresh() -> const Session &;
 
+        auto RefreshIf(
+            bool force,
+            std::chrono::milliseconds interval
+        ) -> const Session &;
+
         auto RefreshIfDue(
             std::chrono::milliseconds interval
         ) -> const Session &;

@@ -1,7 +1,6 @@
 #include <krypton/rpc/chat_endpoint.h>
 
 #include <krypton/rpc/middlewares.h>
-#include <krypton/server/error.h>
 
 
 namespace krypton::server::rpc {
@@ -15,12 +14,10 @@ namespace krypton::server::rpc {
             const Session &session,
             api::v1::Chat &response
         ) -> void {
-            const auto &peer = room.Other(session.user.id).user;
-
             response.set_id(room.id);
-            response.set_peer_login(peer.login);
+            response.set_peer_login(room.Other(session.user.id).user.login);
             *response.mutable_cipher() = room.cipher;
-            response.set_connected(room.IsConnected(session));
+            response.set_connected(room.IsConnected(session.user.id));
         }
 
     } // namespace
@@ -103,60 +100,42 @@ namespace krypton::server::rpc {
         google::protobuf::Empty *
     ) -> grpc::Status {
         return RunAuthorized("UploadCipherStream", *context, *auth_, [&] (AuthContext &auth_context) {
-            api::v1::CipherFragment fragment;
+            auto read_fragment = [&] (api::v1::CipherFragment &fragment) {
+                if (!reader->Read(&fragment)) {
+                    auth_context.CheckCancelled();
 
-            if (!reader->Read(&fragment)) {
-                auth_context.CheckCancelled();
+                    return false;
+                }
 
-                throw Error(ErrorCode::InvalidArgument, "Transfer stream is empty");
-            }
+                auth_context.RefreshIfDue(2s);
 
-            auto upload = chats_->OpenUpload(auth_context.Refresh(), fragment);
+                return true;
+            };
 
-            upload.Push(fragment);
-
-            while (reader->Read(&fragment)) {
-                auth_context.Refresh();
-
-                upload.Push(fragment);
-            }
-
-            auth_context.Refresh();
-
-            upload.Finish();
+            chats_->OpenUpload(auth_context.session, read_fragment);
         });
     }
 
-    auto ChatEndpoint::SubscribeEvents(
+    auto ChatEndpoint::ReceiveCipherStream(
         grpc::ServerContext *context,
         const google::protobuf::Empty *,
-        grpc::ServerWriter<api::v1::ServerEvent> *writer
+        grpc::ServerWriter<api::v1::CipherFragment> *writer
     ) -> grpc::Status {
-        return RunAuthorized("SubscribeEvents", *context, *auth_, [&] (AuthContext &auth_context) {
-            auto stream = chats_->Subscribe(auth_context.session.user);
-
+        return RunAuthorized("ReceiveCipherStream", *context, *auth_, [&] (AuthContext &auth_context) {
             writer->SendInitialMetadata();
 
-            auto next_auth_check = std::chrono::steady_clock::now() + 2s;
-
-            while (!context->IsCancelled()) {
-                const auto event = stream.Next(auth_context.session, 200ms);
-                const auto now = std::chrono::steady_clock::now();
-
-                if (event || now >= next_auth_check) {
-                    auth_context.Refresh();
-
-                    next_auth_check = now + 2s;
+            chats_->OpenDownload(
+                auth_context.session,
+                [context] {
+                    return context->IsCancelled();
+                },
+                [&] (const bool has_data) {
+                    auth_context.RefreshIf(has_data, 2s);
+                },
+                [writer] (const api::v1::CipherFragment &fragment) {
+                    return writer->Write(fragment);
                 }
-
-                if (event) {
-                    if (!writer->Write(*event)) {
-                        return;
-                    }
-
-                    stream.Ack();
-                }
-            }
+            );
         });
     }
 
