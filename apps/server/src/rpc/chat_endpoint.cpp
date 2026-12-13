@@ -7,8 +7,6 @@ namespace krypton::server::rpc {
 
     namespace {
 
-        using namespace std::chrono_literals;
-
         auto WriteChat(
             const ChatRoom &room,
             const Session &session,
@@ -34,9 +32,9 @@ namespace krypton::server::rpc {
         api::v1::Chat *response
     ) -> grpc::Status {
         return RunAuthorized("CreateChat", *context, *auth_, [&] (const AuthContext &auth_context) {
-            const auto chat = chats_->Create(auth_context.session.user, request->peer_user_id(), request->cipher());
+            const auto room = chats_->Create(auth_context.session.user, request->peer_user_id(), request->cipher());
 
-            WriteChat(chat, auth_context.session, *response);
+            WriteChat(room, auth_context.session, *response);
         });
     }
 
@@ -91,51 +89,6 @@ namespace krypton::server::rpc {
     ) -> grpc::Status {
         return RunAuthorized("SendPublicKey", *context, *auth_, [&] (const AuthContext &auth_context) {
             chats_->SendPublicKey(auth_context.session, request->chat_id(), request->public_key());
-        });
-    }
-
-    auto ChatEndpoint::UploadCipherStream(
-        grpc::ServerContext *context,
-        grpc::ServerReader<api::v1::CipherFragment> *reader,
-        google::protobuf::Empty *
-    ) -> grpc::Status {
-        return RunAuthorized("UploadCipherStream", *context, *auth_, [&] (AuthContext &auth_context) {
-            auto read_fragment = [&] (api::v1::CipherFragment &fragment) {
-                if (!reader->Read(&fragment)) {
-                    auth_context.CheckCancelled();
-
-                    return false;
-                }
-
-                auth_context.RefreshIfDue(2s);
-
-                return true;
-            };
-
-            chats_->OpenUpload(auth_context.session, read_fragment);
-        });
-    }
-
-    auto ChatEndpoint::ReceiveCipherStream(
-        grpc::ServerContext *context,
-        const google::protobuf::Empty *,
-        grpc::ServerWriter<api::v1::CipherFragment> *writer
-    ) -> grpc::Status {
-        return RunAuthorized("ReceiveCipherStream", *context, *auth_, [&] (AuthContext &auth_context) {
-            writer->SendInitialMetadata();
-
-            chats_->OpenDownload(
-                auth_context.session,
-                [context] {
-                    return context->IsCancelled();
-                },
-                [&] (const bool has_data) {
-                    auth_context.RefreshIf(has_data, 2s);
-                },
-                [writer] (const api::v1::CipherFragment &fragment) {
-                    return writer->Write(fragment);
-                }
-            );
         });
     }
 
