@@ -6,9 +6,6 @@
 #include <grpcpp/server_context.h>
 #include <grpcpp/support/status.h>
 
-#include <exception>
-#include <utility>
-
 
 namespace krypton::server::services {
 
@@ -18,68 +15,45 @@ namespace krypton::server::services {
 
 namespace krypton::server::rpc {
 
-    struct AuthContext {
+    // TODO: move public fields to private
+    class AuthContext {
+    public:
+        AuthContext(
+            const grpc::ServerContext &grpc_context,
+            services::AuthService &auth_service,
+            Session initial_session
+        );
+
+    public:
         auto CheckCancelled() const -> void;
 
         auto Refresh() -> const Session &;
 
+        auto RefreshIfDue(
+            std::chrono::milliseconds interval
+        ) -> const Session &;
+
+    public:
         const grpc::ServerContext &grpc;
         services::AuthService &auth;
         Session session;
+
+    private:
+        std::chrono::steady_clock::time_point last_refresh_;
     };
 
-    namespace detail {
-
-        auto ThrowIfCancelled(
-            const grpc::ServerContext &context
-        ) -> void;
-
-        auto Authenticate(
-            const grpc::ServerContext &context,
-            services::AuthService &auth
-        ) -> Session;
-
-        auto MapException(
-            const char *method,
-            const std::exception &error
-        ) -> grpc::Status;
-
-    } // namespace detail
-
-    template<typename Handler>
     auto RunPublic(
         const char *method,
         const grpc::ServerContext &context,
-        Handler &&handler
-    ) -> grpc::Status {
-        try {
-            detail::ThrowIfCancelled(context);
+        const std::function<void()> &handler
+    ) -> grpc::Status;
 
-            std::forward<Handler>(handler)();
-
-            return grpc::Status::OK;
-        } catch (const std::exception &error) {
-            return detail::MapException(method, error);
-        }
-    }
-
-    template<typename Handler>
     auto RunAuthorized(
         const char *method,
         const grpc::ServerContext &context,
         services::AuthService &auth,
-        Handler &&handler
-    ) -> grpc::Status {
-        return RunPublic(method, context, [&] {
-            AuthContext ctx {
-                .grpc = context,
-                .auth = auth,
-                .session = detail::Authenticate(context, auth)
-            };
-
-            std::forward<Handler>(handler)(ctx);
-        });
-    }
+        const std::function<void(AuthContext &)> &handler
+    ) -> grpc::Status;
 
 } // namespace krypton::server::rpc
 
