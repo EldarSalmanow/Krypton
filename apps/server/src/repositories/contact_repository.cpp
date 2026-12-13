@@ -8,7 +8,9 @@ namespace krypton::server::repositories {
 
     namespace {
 
-        auto ReadContact(const pqxx::row_ref &row) -> ContactRelation {
+        auto ReadContact(
+            const pqxx::row_ref &row
+        ) -> ContactRelation {
             return {
                 .request_id = row["id"].as<std::string>(),
                 .requester = {

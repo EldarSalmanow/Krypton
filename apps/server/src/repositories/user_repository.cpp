@@ -44,7 +44,7 @@ namespace krypton::server::repositories {
                 INSERT INTO sessions (user_id, expires_at)
                 VALUES ($1, CURRENT_TIMESTAMP + $2::integer * interval '1 minute')
                 ON CONFLICT (user_id) DO UPDATE
-                SET token      = EXCLUDED.token,
+                SET token      = gen_random_uuid(),
                     expires_at = EXCLUDED.expires_at
                 RETURNING token
             )sql", pqxx::params{user_id, ttl_minutes});

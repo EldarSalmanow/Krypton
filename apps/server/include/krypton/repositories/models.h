@@ -27,6 +27,8 @@ namespace krypton::server {
         auto Peer(
             std::string_view self_id
         ) const -> const User & {
+            assert(requester.id == self_id || recipient.id == self_id);
+
             return requester.id == self_id ? recipient : requester;
         }
 
@@ -48,6 +50,10 @@ namespace krypton::server {
     };
 
     struct ChatParticipant {
+        auto IsConnected() const -> bool {
+            return !connection_id.empty();
+        }
+
         User user;
         std::string connection_id;
     };
@@ -56,25 +62,44 @@ namespace krypton::server {
         auto Participant(
             std::string_view user_id
         ) const -> const ChatParticipant & {
+            assert(creator.user.id == user_id || peer.user.id == user_id);
+
             return creator.user.id == user_id ? creator : peer;
         }
 
         auto Other(
             std::string_view user_id
         ) const -> const ChatParticipant & {
+            assert(creator.user.id == user_id || peer.user.id == user_id);
+
             return creator.user.id == user_id ? peer : creator;
         }
 
         auto IsConnected(
             std::string_view user_id
         ) const -> bool {
-            return !closed && !Participant(user_id).connection_id.empty();
+            return !closed && Participant(user_id).IsConnected();
         }
 
-        auto IsConnected(
-            const Session &session
+        auto BothConnected() const -> bool {
+            return !closed && creator.IsConnected() && peer.IsConnected();
+        }
+
+        auto HasConnection(
+            std::string_view user_id,
+            std::string_view connection_id
         ) const -> bool {
-            return IsConnected(session.user.id);
+            return IsConnected(user_id) && Participant(user_id).connection_id == connection_id;
+        }
+
+        auto MatchesConnections(
+            std::string_view user_id,
+            std::string_view self_connection_id,
+            std::string_view peer_connection_id
+        ) const -> bool {
+            return BothConnected() &&
+                   Participant(user_id).connection_id == self_connection_id &&
+                   Other(user_id).connection_id == peer_connection_id;
         }
 
         std::string id;

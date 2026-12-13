@@ -7,7 +7,9 @@ namespace krypton::server::repositories {
 
     namespace {
 
-        auto ReadRoom(const pqxx::row_ref &row) -> ChatRoom {
+        auto ReadRoom(
+            const pqxx::row_ref &row
+        ) -> ChatRoom {
             api::v1::CipherSettings cipher;
             cipher.set_algorithm(static_cast<api::v1::CipherAlgorithm>(row["algorithm"].as<int>()));
             cipher.set_mode(static_cast<api::v1::CipherMode>(row["mode"].as<int>()));
@@ -34,35 +36,54 @@ namespace krypton::server::repositories {
             };
         }
 
-        auto LoadChat(pqxx::work &tx, const std::string &id) -> ChatRoom {
-            return ReadRoom(
-                tx.exec(
-                    R"sql(SELECT * FROM chat_details WHERE id = $1)sql",
-                    pqxx::params{id}
-                ).one_row_ref()
-            );
+        auto LoadChat(
+            pqxx::work &tx,
+            const std::string &id
+        ) -> ChatRoom {
+            const auto row = tx.exec(
+                R"sql(SELECT * FROM chat_details WHERE id = $1)sql",
+                pqxx::params{id}
+            ).one_row_ref();
+
+            return ReadRoom(row);
         }
 
-        struct ChatLock {
-            bool closed;
+        struct LockedChatState {
+            bool closed = false;
+            std::string creator_id;
             std::string peer_id;
+            bool creator_connected = false;
+            bool peer_connected = false;
         };
 
-        auto LockChat(pqxx::work &tx, const User &user, const std::string &id) -> ChatLock {
+        auto LockChat(
+            pqxx::work &tx,
+            const User &user,
+            const std::string &chat_id
+        ) -> LockedChatState {
             const auto rows = tx.exec(R"sql(
-                SELECT closed, CASE WHEN creator_id = $2 THEN peer_id ELSE creator_id END
+                SELECT closed,
+                       creator_id,
+                       peer_id,
+                       (creator_connection IS NOT NULL) AS creator_connected,
+                       (peer_connection IS NOT NULL)    AS peer_connected
                 FROM chats
                 WHERE id = $1 AND $2 IN (creator_id, peer_id)
                 FOR UPDATE
-            )sql", pqxx::params{id, user.id});
+            )sql", pqxx::params{chat_id, user.id});
 
             if (rows.empty()) {
                 throw Error(ErrorCode::NotFound, "Chat not found");
             }
 
+            const auto row = rows.front();
+
             return {
-                .closed = rows.front()[0].as<bool>(),
-                .peer_id = rows.front()[1].as<std::string>()
+                .closed = row["closed"].as<bool>(),
+                .creator_id = row["creator_id"].as<std::string>(),
+                .peer_id = row["peer_id"].as<std::string>(),
+                .creator_connected = row["creator_connected"].as<bool>(),
+                .peer_connected = row["peer_connected"].as<bool>()
             };
         }
 
@@ -110,9 +131,9 @@ namespace krypton::server::repositories {
         const std::string &chat_id
     ) -> std::optional<std::string> {
         return storage_->Transaction([&](pqxx::work &tx) -> std::optional<std::string> {
-            const auto info = LockChat(tx, user, chat_id);
+            const auto state = LockChat(tx, user, chat_id);
 
-            if (info.closed) {
+            if (state.closed) {
                 return std::nullopt;
             }
 
@@ -121,7 +142,7 @@ namespace krypton::server::repositories {
                 pqxx::params{chat_id}
             );
 
-            return info.peer_id;
+            return (state.creator_id == user.id) ? state.peer_id : state.creator_id;
         });
     }
 
@@ -141,32 +162,56 @@ namespace krypton::server::repositories {
                 throw Error(ErrorCode::Unauthenticated, "Session expired or revoked");
             }
 
-            if (LockChat(tx, session.user, chat_id).closed) {
+            const auto state = LockChat(tx, session.user, chat_id);
+
+            if (state.closed) {
                 throw Error(ErrorCode::FailedPrecondition, "Chat is closed");
             }
 
-            const auto changed = change == PresenceChange::Join
-                ? tx.exec(R"sql(
-                    UPDATE chats
-                    SET creator_connection = CASE WHEN creator_id = $2 AND creator_connection IS NULL
-                                                  THEN gen_random_uuid() ELSE creator_connection END,
-                        peer_connection    = CASE WHEN peer_id = $2    AND peer_connection IS NULL
-                                                  THEN gen_random_uuid() ELSE peer_connection    END
-                    WHERE id = $1
-                      AND ((creator_id = $2 AND creator_connection IS NULL)
-                        OR (peer_id = $2    AND peer_connection IS NULL))
-                )sql", pqxx::params{chat_id, session.user.id})
-                : tx.exec(R"sql(
-                    UPDATE chats
-                    SET creator_connection = CASE WHEN creator_id = $2 OR $3 THEN NULL ELSE creator_connection END,
-                        peer_connection    = CASE WHEN peer_id = $2    OR $3 THEN NULL ELSE peer_connection    END
-                    WHERE id = $1
-                      AND ((creator_id = $2 AND creator_connection IS NOT NULL)
-                        OR (peer_id = $2    AND peer_connection IS NOT NULL))
-                )sql", pqxx::params{chat_id, session.user.id, change == PresenceChange::LeaveBoth});
+            const bool is_creator = (state.creator_id == session.user.id);
+            const bool self_connected = is_creator ? state.creator_connected : state.peer_connected;
 
-            if (changed.affected_rows() == 0) {
-                return std::nullopt;
+            switch (change) {
+                case PresenceChange::Join: {
+                    if (self_connected) {
+                        return std::nullopt;
+                    }
+
+                    tx.exec(
+                        is_creator
+                            ? R"sql(UPDATE chats SET creator_connection = gen_random_uuid() WHERE id = $1)sql"
+                            : R"sql(UPDATE chats SET peer_connection = gen_random_uuid() WHERE id = $1)sql",
+                        pqxx::params{chat_id}
+                    );
+
+                    break;
+                }
+                case PresenceChange::Leave: {
+                    if (!self_connected) {
+                        return std::nullopt;
+                    }
+
+                    tx.exec(
+                        is_creator
+                            ? R"sql(UPDATE chats SET creator_connection = NULL WHERE id = $1)sql"
+                            : R"sql(UPDATE chats SET peer_connection = NULL WHERE id = $1)sql",
+                        pqxx::params{chat_id}
+                    );
+
+                    break;
+                }
+                case PresenceChange::LeaveBoth: {
+                    if (!state.creator_connected && !state.peer_connected) {
+                        return std::nullopt;
+                    }
+
+                    tx.exec(
+                        R"sql(UPDATE chats SET creator_connection = NULL, peer_connection = NULL WHERE id = $1)sql",
+                        pqxx::params{chat_id}
+                    );
+
+                    break;
+                }
             }
 
             return LoadChat(tx, chat_id);

@@ -1,5 +1,5 @@
-#ifndef KRYPTON_POSTGRES_SCHEMA_H
-#define KRYPTON_POSTGRES_SCHEMA_H
+#ifndef KRYPTON_SERVER_POSTGRES_SCHEMA_H
+#define KRYPTON_SERVER_POSTGRES_SCHEMA_H
 
 
 namespace krypton::server {
@@ -9,4 +9,4 @@ namespace krypton::server {
 
 } // namespace krypton::server
 
-#endif //KRYPTON_POSTGRES_SCHEMA_H
+#endif //KRYPTON_SERVER_POSTGRES_SCHEMA_H
