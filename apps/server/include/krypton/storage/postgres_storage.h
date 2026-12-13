@@ -5,14 +5,12 @@
 
 #include <pqxx/pqxx>
 
-#include <string>
-
 
 namespace krypton::server::storage {
 
     using IPostgresStorage = IStorage<pqxx::connection, pqxx::nontransaction, pqxx::work>;
 
-    class PostgresStorage final : public IPostgresStorage {
+    class PostgresStorage : public IPostgresStorage {
     public:
         PostgresStorage(
             std::string connection_string,
@@ -23,7 +21,7 @@ namespace krypton::server::storage {
         auto Acquire() -> std::shared_ptr<pqxx::connection> override;
 
     private:
-        struct Pool;
+        class Pool;
         std::shared_ptr<Pool> pool_;
     };
 

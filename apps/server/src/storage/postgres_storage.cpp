@@ -1,30 +1,29 @@
 #include <krypton/storage/postgres_storage.h>
 
-#include <condition_variable>
 #include <mutex>
-#include <stdexcept>
-#include <vector>
 
 
 namespace krypton::server::storage {
 
-    struct PostgresStorage::Pool {
+    class PostgresStorage::Pool {
+    public:
         Pool(
             std::string connection_string,
-            std::size_t size
-        ) : connection_string(std::move(connection_string)),
-            connections(size) {}
+            const std::size_t size
+        ) : connection_string_(std::move(connection_string)),
+            connections_(size) {}
 
+    public:
         auto Take() -> std::unique_ptr<pqxx::connection> {
-            std::unique_lock lock(mutex);
+            std::unique_lock lock(connections_mutex_);
 
-            available.wait(lock, [this] {
-                return !connections.empty();
+            connections_available_.wait(lock, [this] {
+                return !connections_.empty();
             });
 
-            auto connection = std::move(connections.back());
+            auto connection = std::move(connections_.back());
 
-            connections.pop_back();
+            connections_.pop_back();
 
             return connection;
         }
@@ -32,17 +31,22 @@ namespace krypton::server::storage {
         auto Return(
             pqxx::connection *connection
         ) -> void {
-            const std::lock_guard lock(mutex);
+            const std::lock_guard lock(connections_mutex_);
 
-            connections.emplace_back(connection);
+            connections_.emplace_back(connection);
 
-            available.notify_one();
+            connections_available_.notify_one();
         }
 
-        std::string connection_string;
-        std::vector<std::unique_ptr<pqxx::connection>> connections;
-        std::mutex mutex;
-        std::condition_variable available;
+        auto ConnectionString() const -> const std::string & {
+            return connection_string_;
+        }
+
+    private:
+        std::string connection_string_;
+        std::vector<std::unique_ptr<pqxx::connection>> connections_;
+        std::mutex connections_mutex_;
+        std::condition_variable connections_available_;
     };
 
     PostgresStorage::PostgresStorage(
@@ -59,7 +63,7 @@ namespace krypton::server::storage {
 
         try {
             if (!connection || !connection->is_open()) {
-                connection = std::make_unique<pqxx::connection>(pool_->connection_string);
+                connection = std::make_unique<pqxx::connection>(pool_->ConnectionString());
             }
         } catch (...) {
             pool_->Return(nullptr);
