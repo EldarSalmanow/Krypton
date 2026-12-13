@@ -1,126 +1,178 @@
 #include <krypton/messaging/notifications.h>
 
-#include <utility>
-
 
 namespace krypton::server::messaging {
 
-    bool EventQueue::push(QueuedEvent event) {
+    NotificationQueue::NotificationQueue() = default;
+
+    auto NotificationQueue::Push(
+        QueuedNotification notification
+    ) -> bool {
         {
-            std::lock_guard lock(mutex_);
+            std::lock_guard lock(queue_mutex_);
+
             if (closed_ || overflowed_) {
                 return false;
             }
+
             if (queue_.size() >= kMaxEvents) {
                 overflowed_ = true;
-                cv_.notify_all();
+                queue_cv_.notify_all();
+
                 return false;
             }
-            queue_.push_back(std::move(event));
+
+            queue_.push_back(std::move(notification));
         }
-        cv_.notify_one();
+
+        queue_cv_.notify_one();
+
         return true;
     }
 
-    EventQueue::PopResult EventQueue::waitPop(std::chrono::milliseconds timeout) {
-        std::unique_lock lock(mutex_);
-        cv_.wait_for(lock, timeout, [this] {
+    auto NotificationQueue::WaitPop(
+        std::chrono::milliseconds timeout
+    ) -> NotificationQueue::PopResult {
+        std::unique_lock lock(queue_mutex_);
+
+        queue_cv_.wait_for(lock, timeout, [this] {
             return closed_ || overflowed_ || !queue_.empty();
         });
-        return popLocked();
+
+        return PopLocked();
     }
 
-    EventQueue::PopResult EventQueue::popLocked() {
+    auto NotificationQueue::PopLocked() -> NotificationQueue::PopResult {
         if (overflowed_) {
-            return {PopStatus::Overflowed, std::nullopt};
+            return {
+                .status = PopStatus::Overflowed,
+                .notification = std::nullopt
+            };
         }
-        if (queue_.empty()) {
-            return {closed_ ? PopStatus::Closed : PopStatus::Empty, std::nullopt};
+
+        if (closed_ || queue_.empty()) {
+            return {
+                .status = closed_ ? PopStatus::Closed : PopStatus::Empty,
+                .notification = std::nullopt
+            };
         }
-        QueuedEvent event = std::move(queue_.front());
+
+        auto notification = std::move(queue_.front());
+
         queue_.pop_front();
-        return {PopStatus::Ok, std::move(event)};
+
+        return {
+            .status = PopStatus::Ok,
+            .notification = std::move(notification)
+        };
     }
 
-    void EventQueue::close() {
+    auto NotificationQueue::Close() -> void {
         {
-            std::lock_guard lock(mutex_);
+            std::lock_guard lock(queue_mutex_);
+
             closed_ = true;
         }
-        cv_.notify_all();
+
+        queue_cv_.notify_all();
     }
 
-    std::shared_ptr<EventQueue> EventHub::subscribe(const std::string &userId) {
-        auto newQueue = std::make_shared<EventQueue>();
-        std::shared_ptr<EventQueue> oldQueue;
+    NotificationHub::NotificationHub() = default;
+
+    auto NotificationHub::Subscribe(
+        const std::string &user_id
+    ) -> std::shared_ptr<NotificationQueue> {
+        auto newQueue = std::make_shared<NotificationQueue>();
+
+        std::shared_ptr<NotificationQueue> oldQueue;
 
         {
             std::lock_guard lock(mutex_);
-            std::erase_if(activeStreams_, [](const auto &entry) {
+
+            std::erase_if(active_streams_, [] (const auto &entry) {
                 return entry.second.expired();
             });
 
-            if (auto it = activeStreams_.find(userId); it != activeStreams_.end()) {
-                oldQueue = it->second.lock();
+            if (const auto iterator = active_streams_.find(user_id); iterator != active_streams_.end()) {
+                oldQueue = iterator->second.lock();
             }
-            activeStreams_[userId] = newQueue;
+
+            active_streams_[user_id] = newQueue;
         }
 
-        // Закрываем старую подписку вне мьютекса, чтобы предыдущий поток стрима сразу завершился
         if (oldQueue) {
-            oldQueue->close();
+            oldQueue->Close();
         }
+
         return newQueue;
     }
 
-    void EventHub::unsubscribe(const std::string &userId, const std::shared_ptr<EventQueue> &queue) {
+    auto NotificationHub::Unsubscribe(
+        const std::string &user_id,
+        const std::shared_ptr<NotificationQueue> &queue
+    ) -> void {
         if (queue) {
-            queue->close();
+            queue->Close();
         }
 
         std::lock_guard lock(mutex_);
-        auto it = activeStreams_.find(userId);
-        if (it != activeStreams_.end()) {
-            auto current = it->second.lock();
+
+        if (const auto iterator = active_streams_.find(user_id); iterator != active_streams_.end()) {
+            const auto current = iterator->second.lock();
+
             if (!current || current == queue) {
-                activeStreams_.erase(it);
+                active_streams_.erase(iterator);
             }
         }
     }
 
-    bool EventHub::publish(const std::string &userId, QueuedEvent event) {
-        std::shared_ptr<EventQueue> queue;
+    auto NotificationHub::Publish(
+        const std::string &user_id,
+        QueuedNotification notification
+    ) -> bool {
+        std::shared_ptr<NotificationQueue> queue;
+
         {
             std::lock_guard lock(mutex_);
-            auto it = activeStreams_.find(userId);
-            if (it == activeStreams_.end()) {
+
+            const auto iterator = active_streams_.find(user_id);
+            if (iterator == active_streams_.end()) {
                 return false;
             }
-            queue = it->second.lock();
+
+            queue = iterator->second.lock();
             if (!queue) {
-                activeStreams_.erase(it);
+                active_streams_.erase(iterator);
+
                 return false;
             }
         }
-        return queue->push(std::move(event));
+
+        return queue->Push(std::move(notification));
     }
 
-    void EventHub::notifyContactsChanged(const std::string &userId) {
-        QueuedEvent event;
-        event.payload.mutable_contacts_changed();
-        publish(userId, std::move(event));
+    auto NotificationHub::NotifyContactsChanged(
+        const std::string &user_id
+    ) -> void {
+        QueuedNotification notification;
+
+        notification.payload.mutable_contacts_updated();
+
+        Publish(user_id, std::move(notification));
     }
 
-    void EventHub::notifyChatEvent(
-        const std::string &userId,
-        const std::string &chatId,
-        api::v1::ChatEvent::Type type)
-    {
-        QueuedEvent event;
-        auto *chatEvent = event.payload.mutable_chat_event();
-        chatEvent->set_chat_id(chatId);
-        chatEvent->set_type(type);
-        publish(userId, std::move(event));
+    auto NotificationHub::NotifyChatEvent(
+        const std::string &user_id,
+        const std::string &chat_id,
+        api::v1::ChatUpdatedNotification::Type type
+    ) -> void {
+        QueuedNotification notification;
+
+        auto *chat_updated_notification = notification.payload.mutable_chat_updated();
+        chat_updated_notification->set_chat_id(chat_id);
+        chat_updated_notification->set_type(type);
+
+        Publish(user_id, std::move(notification));
     }
 
 } // namespace krypton::server::messaging

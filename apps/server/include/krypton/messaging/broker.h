@@ -8,57 +8,57 @@ namespace krypton::server::messaging {
 
     struct BrokerMessage {
         std::string payload;
-        std::string correlationId;
+        std::string correlation_id;
     };
 
     struct BrokerDelivery {
-        std::uint64_t deliveryTag = 0;
+        std::uint64_t delivery_tag = 0;
         BrokerMessage message;
     };
 
     class IMessageProducer {
     public:
-        virtual ~IMessageProducer() = default;
+        virtual ~IMessageProducer();
 
     public:
-        virtual auto publish(
+        virtual auto Publish(
             const BrokerMessage &message
         ) -> void = 0;
     };
 
     class IMessageConsumer {
     public:
-        virtual ~IMessageConsumer() = default;
+        virtual ~IMessageConsumer();
 
     public:
-        virtual auto poll(
+        virtual auto Poll(
             std::chrono::milliseconds timeout
         ) -> std::optional<BrokerDelivery> = 0;
 
-        virtual auto ack(
-            std::uint64_t deliveryTag
+        virtual auto Ack(
+            std::uint64_t delivery_tag
         ) -> void = 0;
 
-        virtual auto discard(
-            std::uint64_t deliveryTag
+        virtual auto Discard(
+            std::uint64_t delivery_tag
         ) -> void = 0;
 
-        virtual auto requeue(
-            std::uint64_t deliveryTag
+        virtual auto Requeue(
+            std::uint64_t delivery_tag
         ) -> void = 0;
     };
 
     class IMessageBroker {
     public:
-        virtual ~IMessageBroker() = default;
+        virtual ~IMessageBroker();
 
     public:
-        virtual auto openProducer(
-            std::string_view queueName
+        virtual auto OpenProducer(
+            std::string_view queue_name
         ) -> std::unique_ptr<IMessageProducer> = 0;
 
-        virtual auto openConsumer(
-            std::string_view queueName
+        virtual auto OpenConsumer(
+            std::string_view queue_name
         ) -> std::unique_ptr<IMessageConsumer> = 0;
     };
 
@@ -69,12 +69,12 @@ namespace krypton::server::messaging {
         );
 
     public:
-        auto openProducer(
-            std::string_view queueName
+        auto OpenProducer(
+            std::string_view queue_name
         ) -> std::unique_ptr<IMessageProducer> override;
 
-        auto openConsumer(
-            std::string_view queueName
+        auto OpenConsumer(
+            std::string_view queue_name
         ) -> std::unique_ptr<IMessageConsumer> override;
 
     private:

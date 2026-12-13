@@ -20,44 +20,60 @@ namespace krypton::server::messaging {
     namespace {
 
         constexpr amqp_channel_t kChannel = 1;
-        constexpr timeval kRpcTimeout{8, 0};
+        constexpr timeval kRpcTimeout {
+            .tv_sec = 8,
+            .tv_usec = 0
+        };
         constexpr int kConsumerHeartbeatSec = 30;
         constexpr std::size_t kMaxMessageBytes = 2 * 1024 * 1024;
 
-        amqp_bytes_t toAmqpBytes(std::string_view text) noexcept {
+        auto ToAmqpBytes(
+            std::string_view text
+        ) noexcept -> amqp_bytes_t {
             return {
                 .len = text.size(),
                 .bytes = const_cast<char *>(text.data())
             };
         }
 
-        std::string fromAmqpBytes(amqp_bytes_t bytes) {
+        auto FromAmqpBytes(
+            amqp_bytes_t bytes
+        ) -> std::string {
             if (!bytes.len || !bytes.bytes) {
                 return {};
             }
+
             return std::string(static_cast<const char *>(bytes.bytes), bytes.len);
         }
 
-        timeval toTimeval(std::chrono::milliseconds duration) noexcept {
+        auto ToTimeval(
+            std::chrono::milliseconds duration
+        ) noexcept -> timeval {
             return {
-                static_cast<long>(duration.count() / 1000),
-                static_cast<long>((duration.count() % 1000) * 1000)
+                .tv_sec = static_cast<long>(duration.count() / 1000),
+                .tv_usec = static_cast<long>((duration.count() % 1000) * 1000)
             };
         }
 
-        void checkAmqpStatus(int status, const char *operation) {
+        auto CheckAmqpStatus(
+            int status,
+            const char *operation
+        ) -> void {
             if (status != AMQP_STATUS_OK) {
                 spdlog::warn("{}: {}", operation, amqp_error_string2(status));
                 throw Error(ErrorCode::Unavailable, operation);
             }
         }
 
-        void checkAmqpReply(amqp_rpc_reply_t reply, const char *operation) {
+        auto CheckAmqpReply(
+            amqp_rpc_reply_t reply,
+            const char *operation
+        ) -> void {
             if (reply.reply_type == AMQP_RESPONSE_NORMAL) {
                 return;
             }
             if (reply.reply_type == AMQP_RESPONSE_LIBRARY_EXCEPTION) {
-                checkAmqpStatus(reply.library_error, operation);
+                CheckAmqpStatus(reply.library_error, operation);
             }
             if (reply.reply_type == AMQP_RESPONSE_SERVER_EXCEPTION) {
                 amqp_bytes_t text{};
@@ -76,71 +92,99 @@ namespace krypton::server::messaging {
         class AmqpConnection {
         public:
             AmqpConnection(
-                const config::BrokerConfig &cfg,
-                std::string_view queueName,
-                int heartbeatSec
+                const config::BrokerConfig &config,
+                std::string_view queue_name,
+                int heartbeat_seconds
             ) {
                 handle_ = amqp_new_connection();
 
                 amqp_socket_t *socket = handle_ ? amqp_tcp_socket_new(handle_) : nullptr;
 
                 if (!socket) {
-                    close();
+                    Close();
 
                     throw Error(ErrorCode::Unavailable, "Can`t create RabbitMQ socket");
                 }
 
                 try {
-                    checkAmqpStatus(amqp_set_handshake_timeout(handle_, &kRpcTimeout), "Timeout handshake RabbitMQ");
-                    checkAmqpStatus(amqp_set_rpc_timeout(handle_, &kRpcTimeout), "Timeout RPC RabbitMQ");
-                    checkAmqpStatus(
-                        amqp_socket_open_noblock(socket, cfg.host.c_str(), cfg.port, &kRpcTimeout),
-                        "Can`t connect to RabbitMQ");
+                    CheckAmqpStatus(
+                        amqp_set_handshake_timeout(handle_, &kRpcTimeout),
+                        "Timeout handshake RabbitMQ"
+                    );
 
-                    checkAmqpReply(
-                        amqp_login(
-                            handle_,
-                            cfg.vhost.c_str(),
-                            AMQP_DEFAULT_MAX_CHANNELS,
-                            AMQP_DEFAULT_FRAME_SIZE,
-                            heartbeatSec,
-                            AMQP_SASL_METHOD_PLAIN,
-                            cfg.username.c_str(),
-                            cfg.password.c_str()),
-                        "Can`t authorize in RabbitMQ");
+                    CheckAmqpStatus(
+                        amqp_set_rpc_timeout(handle_, &kRpcTimeout),
+                        "Timeout RPC RabbitMQ"
+                    );
+
+                    CheckAmqpStatus(
+                        amqp_socket_open_noblock(socket, config.host.c_str(), config.port, &kRpcTimeout),
+                        "Can`t connect to RabbitMQ"
+                    );
+
+                    CheckAmqpReply(
+                        amqp_login(handle_, config.vhost.c_str(),
+                                   AMQP_DEFAULT_MAX_CHANNELS, AMQP_DEFAULT_FRAME_SIZE, heartbeat_seconds,
+                                   AMQP_SASL_METHOD_PLAIN, config.username.c_str(), config.password.c_str()),
+                        "Can`t authorize in RabbitMQ"
+                    );
 
                     amqp_channel_open(handle_, kChannel);
-                    checkAmqpReply(amqp_get_rpc_reply(handle_), "Can`t open channel in RabbitMQ");
+
+                    CheckAmqpReply(
+                        amqp_get_rpc_reply(handle_),
+                        "Can`t open channel in RabbitMQ"
+                    );
 
                     amqp_table_t args = amqp_empty_table;
-                    amqp_table_entry_t quorumArg{
-                        .key = toAmqpBytes("x-queue-type"),
-                        .value = {.kind = AMQP_FIELD_KIND_UTF8, .value = {.bytes = toAmqpBytes("quorum")}}
+
+                    amqp_table_entry_t entries {
+                        .key = ToAmqpBytes("x-queue-type"),
+                        .value = {
+                            .kind = AMQP_FIELD_KIND_UTF8,
+                            .value = {
+                                .bytes = ToAmqpBytes("quorum")
+                            }
+                        }
                     };
-                    if (cfg.use_quorum_queues) {
-                        args = {.num_entries = 1, .entries = &quorumArg};
+
+                    if (config.use_quorum_queues) {
+                        args = {
+                            .num_entries = 1,
+                            .entries = &entries
+                        };
                     }
 
-                    amqp_queue_declare(handle_, kChannel, toAmqpBytes(queueName), false, true, false, false, args);
-                    checkAmqpReply(amqp_get_rpc_reply(handle_), "Can`t declare RabbitMQ queue");
+                    amqp_queue_declare(handle_, kChannel, ToAmqpBytes(queue_name), false, true, false, false, args);
+
+                    CheckAmqpReply(
+                        amqp_get_rpc_reply(handle_),
+                        "Can`t declare RabbitMQ queue"
+                    );
                 } catch (...) {
-                    close();
+                    Close();
 
                     throw;
                 }
             }
 
+            AmqpConnection(const AmqpConnection &other) = delete;
+
+        public:
             ~AmqpConnection() {
-                close();
+                Close();
             }
 
-            AmqpConnection(const AmqpConnection &) = delete;
-            AmqpConnection &operator=(const AmqpConnection &) = delete;
+        public:
+            auto Get() const noexcept -> amqp_connection_state_t {
+                return handle_;
+            }
 
-            amqp_connection_state_t get() const noexcept { return handle_; }
+        public:
+            auto operator=(const AmqpConnection &other) -> AmqpConnection & = delete;
 
         private:
-            void close() noexcept {
+            auto Close() noexcept -> void {
                 if (handle_) {
                     amqp_destroy_connection(handle_);
 
@@ -148,150 +192,188 @@ namespace krypton::server::messaging {
                 }
             }
 
+        private:
             amqp_connection_state_t handle_ = nullptr;
         };
 
-        class RabbitProducer final : public IMessageProducer {
+        class RabbitProducer : public IMessageProducer {
         public:
-            RabbitProducer(const config::BrokerConfig &cfg, std::string queueName)
-                : queueName_(std::move(queueName))
-                , conn_(cfg, queueName_, AMQP_DEFAULT_HEARTBEAT)
-            {
-                amqp_confirm_select(conn_.get(), kChannel);
-                checkAmqpReply(amqp_get_rpc_reply(conn_.get()), "Не удалось включить publisher confirms");
+            RabbitProducer(
+                const config::BrokerConfig &config,
+                std::string queue_name
+            ) : queue_name_(std::move(queue_name)),
+                connection_(config, queue_name_, AMQP_DEFAULT_HEARTBEAT) {
+                amqp_confirm_select(connection_.Get(), kChannel);
+
+                CheckAmqpReply(
+                    amqp_get_rpc_reply(connection_.Get()),
+                    "Can`t enable publisher confirms"
+                );
             }
 
-            void publish(const BrokerMessage &message) override {
-                amqp_basic_properties_t props{};
-                props._flags = AMQP_BASIC_DELIVERY_MODE_FLAG;
-                props.delivery_mode = 2; // сохранять на диск до доставки
-                if (!message.correlationId.empty()) {
-                    props._flags |= AMQP_BASIC_CORRELATION_ID_FLAG;
-                    props.correlation_id = toAmqpBytes(message.correlationId);
+        public:
+            auto Publish(
+                const BrokerMessage &message
+            ) -> void override {
+                amqp_basic_properties_t properties {};
+                properties._flags = AMQP_BASIC_DELIVERY_MODE_FLAG;
+                properties.delivery_mode = 2; // сохранять на диск до доставки
+                if (!message.correlation_id.empty()) {
+                    properties._flags |= AMQP_BASIC_CORRELATION_ID_FLAG;
+                    properties.correlation_id = ToAmqpBytes(message.correlation_id);
                 }
 
-                amqp_maybe_release_buffers(conn_.get());
-                checkAmqpStatus(
-                    amqp_basic_publish(
-                        conn_.get(),
-                        kChannel,
-                        amqp_empty_bytes,
-                        toAmqpBytes(queueName_),
-                        false,
-                        false,
-                        &props,
-                        toAmqpBytes(message.payload)),
-                    "Ошибка отправки сообщения в RabbitMQ");
+                amqp_maybe_release_buffers(connection_.Get());
+
+                CheckAmqpStatus(
+                    amqp_basic_publish(connection_.Get(), kChannel, amqp_empty_bytes, ToAmqpBytes(queue_name_),
+                                       false, false, &properties, ToAmqpBytes(message.payload)),
+                    "Error on publishing message in RabbitMQ"
+                );
 
                 amqp_publisher_confirm_t confirm{};
-                checkAmqpReply(
-                    amqp_publisher_confirm_wait(conn_.get(), &kRpcTimeout, &confirm),
-                    "RabbitMQ не подтвердил приём сообщения");
+
+                CheckAmqpReply(
+                    amqp_publisher_confirm_wait(connection_.Get(), &kRpcTimeout, &confirm),
+                    "RabbitMQ not confirmed message publishing"
+                );
 
                 if (confirm.method != AMQP_BASIC_ACK_METHOD) {
-                    throw Error(ErrorCode::Unavailable, "RabbitMQ отклонил публикацию сообщения");
+                    throw Error(ErrorCode::Unavailable, "RabbitMQ rejected message publishing");
                 }
             }
 
         private:
-            std::string queueName_;
-            AmqpConnection conn_;
+            std::string queue_name_;
+            AmqpConnection connection_;
         };
 
-        class RabbitConsumer final : public IMessageConsumer {
+        class RabbitConsumer : public IMessageConsumer {
         public:
-            RabbitConsumer(const config::BrokerConfig &cfg, std::string_view queueName)
-                : conn_(cfg, queueName, kConsumerHeartbeatSec)
-            {
-                amqp_basic_qos(conn_.get(), kChannel, 0, 1, false);
-                checkAmqpReply(amqp_get_rpc_reply(conn_.get()), "Не удалось настроить prefetch RabbitMQ");
+            RabbitConsumer(
+                const config::BrokerConfig &config,
+                std::string_view queue_name
+            ) : connection_(config, queue_name, kConsumerHeartbeatSec) {
+                amqp_basic_qos(connection_.Get(), kChannel, 0, 1, false);
 
-                amqp_basic_consume(
-                    conn_.get(),
-                    kChannel,
-                    toAmqpBytes(queueName),
-                    amqp_empty_bytes,
-                    false,
-                    false,
-                    false,
-                    amqp_empty_table);
-                checkAmqpReply(amqp_get_rpc_reply(conn_.get()), "Не удалось подписаться на очередь RabbitMQ");
+                CheckAmqpReply(
+                    amqp_get_rpc_reply(connection_.Get()),
+                    "Can`t configure prefetch RabbitMQ"
+                );
+
+                amqp_basic_consume(connection_.Get(), kChannel, ToAmqpBytes(queue_name), amqp_empty_bytes,
+                                   false, false, false, amqp_empty_table);
+
+                CheckAmqpReply(
+                    amqp_get_rpc_reply(connection_.Get()),
+                    "Can`t subscribe to RabbitMQ queue"
+                );
             }
 
-            std::optional<BrokerDelivery> poll(std::chrono::milliseconds timeout) override {
-                const timeval waitTimeout = toTimeval(timeout);
-                amqp_maybe_release_buffers(conn_.get());
+        public:
+            auto Poll(
+                std::chrono::milliseconds timeout
+            ) -> std::optional<BrokerDelivery> override {
+                const auto wait_timeout = ToTimeval(timeout);
 
-                amqp_envelope_t envelope{};
-                const amqp_rpc_reply_t reply = amqp_consume_message(conn_.get(), &envelope, &waitTimeout, 0);
+                amqp_maybe_release_buffers(connection_.Get());
+
+                amqp_envelope_t envelope {};
+
+                const auto reply = amqp_consume_message(connection_.Get(), &envelope, &wait_timeout, 0);
 
                 if (reply.reply_type == AMQP_RESPONSE_LIBRARY_EXCEPTION &&
                     reply.library_error == AMQP_STATUS_TIMEOUT) {
+
                     return std::nullopt;
                 }
-                checkAmqpReply(reply, "Ошибка чтения сообщения из RabbitMQ");
 
-                // Гарантированно освобождаем внутренние буферы конверта при выходе из функции
+                CheckAmqpReply(
+                    reply,
+                    "Error of reading message from RabbitMQ"
+                );
+
                 struct EnvelopeGuard {
-                    amqp_envelope_t *env;
-                    ~EnvelopeGuard() { amqp_destroy_envelope(env); }
-                } guard{&envelope};
+                    ~EnvelopeGuard() {
+                        amqp_destroy_envelope(envelope_);
+                    }
+
+                    amqp_envelope_t *envelope_;
+                } guard {&envelope};
 
                 if (envelope.message.body.len > kMaxMessageBytes) {
-                    spdlog::warn("Отброшено слишком большое сообщение RabbitMQ ({} байт)", envelope.message.body.len);
-                    discard(envelope.delivery_tag);
+                    spdlog::warn("Discarded too long message from RabbitMQ ({} bytes)", envelope.message.body.len);
+
+                    Discard(envelope.delivery_tag);
+
                     return std::nullopt;
                 }
 
-                std::string correlationId;
+                std::string correlation_id;
                 if (envelope.message.properties._flags & AMQP_BASIC_CORRELATION_ID_FLAG) {
-                    correlationId = fromAmqpBytes(envelope.message.properties.correlation_id);
+                    correlation_id = FromAmqpBytes(envelope.message.properties.correlation_id);
                 }
 
-                return BrokerDelivery{
-                    envelope.delivery_tag,
-                    BrokerMessage{fromAmqpBytes(envelope.message.body), std::move(correlationId)}
+                return BrokerDelivery {
+                    .delivery_tag = envelope.delivery_tag,
+                    .message = BrokerMessage {
+                        .payload = FromAmqpBytes(envelope.message.body),
+                        .correlation_id = std::move(correlation_id)
+                    }
                 };
             }
 
-            void ack(std::uint64_t deliveryTag) override {
-                checkAmqpStatus(
-                    amqp_basic_ack(conn_.get(), kChannel, deliveryTag, false),
-                    "Ошибка подтверждения сообщения RabbitMQ");
+            void Ack(std::uint64_t delivery_tag) override {
+                CheckAmqpStatus(
+                    amqp_basic_ack(connection_.Get(), kChannel, delivery_tag, false),
+                    "Error of confirmation message from RabbitMQ"
+                );
             }
 
-            void discard(std::uint64_t deliveryTag) override {
-                checkAmqpStatus(
-                    amqp_basic_reject(conn_.get(), kChannel, deliveryTag, 0),
-                    "Ошибка отклонения сообщения RabbitMQ");
+            auto Discard(
+                std::uint64_t delivery_tag
+            ) -> void override {
+                CheckAmqpStatus(
+                    amqp_basic_reject(connection_.Get(), kChannel, delivery_tag, 0),
+                    "Error of discarding message from RabbitMQ"
+                );
             }
 
-            void requeue(std::uint64_t deliveryTag) override {
-                checkAmqpStatus(
-                    amqp_basic_reject(conn_.get(), kChannel, deliveryTag, 1),
-                    "Ошибка возврата сообщения в очередь RabbitMQ");
+            auto Requeue(
+                std::uint64_t delivery_tag
+            ) -> void override {
+                CheckAmqpStatus(
+                    amqp_basic_reject(connection_.Get(), kChannel, delivery_tag, 1),
+                    "Error of returning message in RabbitMQ queue"
+                );
             }
 
         private:
-            AmqpConnection conn_;
+            AmqpConnection connection_;
         };
 
     } // namespace
+
+    IMessageProducer::~IMessageProducer() = default;
+
+    IMessageConsumer::~IMessageConsumer() = default;
+
+    IMessageBroker::~IMessageBroker() = default;
 
     RabbitBroker::RabbitBroker(
         config::BrokerConfig config
     ) : config_(std::move(config)) {}
 
-    auto RabbitBroker::openProducer(
-        std::string_view queueName
+    auto RabbitBroker::OpenProducer(
+        std::string_view queue_name
     ) -> std::unique_ptr<IMessageProducer> {
-        return std::make_unique<RabbitProducer>(config_, std::string(queueName));
+        return std::make_unique<RabbitProducer>(config_, std::string(queue_name));
     }
 
-    auto RabbitBroker::openConsumer(
-        std::string_view queueName
+    auto RabbitBroker::OpenConsumer(
+        std::string_view queue_name
     ) -> std::unique_ptr<IMessageConsumer> {
-        return std::make_unique<RabbitConsumer>(config_, queueName);
+        return std::make_unique<RabbitConsumer>(config_, queue_name);
     }
 
 } // namespace krypton::server::messaging
