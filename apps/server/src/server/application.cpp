@@ -1,9 +1,12 @@
 #include <krypton/server/application.h>
 
+#include <krypton/repositories/contact_repository.h>
+#include <krypton/repositories/user_repository.h>
 #include <krypton/rpc/auth_endpoint.h>
 #include <krypton/rpc/chat_endpoint.h>
 #include <krypton/rpc/contact_endpoint.h>
 #include <krypton/rpc/notification_endpoint.h>
+#include <krypton/rpc/transfer_endpoint.h>
 #include <krypton/server/options.h>
 #include <krypton/storage/postgres_storage.h>
 
@@ -100,6 +103,7 @@ namespace krypton::server {
         services.push_back(injector.create<std::unique_ptr<rpc::ContactEndpoint>>());
         services.push_back(injector.create<std::unique_ptr<rpc::ChatEndpoint>>());
         services.push_back(injector.create<std::unique_ptr<rpc::NotificationEndpoint>>());
+        services.push_back(injector.create<std::unique_ptr<rpc::TransferEndpoint>>());
 
         grpc::ServerBuilder builder;
         builder.AddListeningPort(config_.network.listen_address, grpc::InsecureServerCredentials());
