@@ -10,8 +10,8 @@ namespace krypton::server::messaging {
 
     struct QueuedNotification {
         api::v1::Notification payload;
-        std::string senderConnectionId;
-        std::string recipientConnectionId;
+        std::string sender_connection_id;
+        std::string recipient_connection_id;
     };
 
     class NotificationQueue {
