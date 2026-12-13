@@ -3,8 +3,6 @@
 
 #include <cstdint>
 #include <filesystem>
-#include <optional>
-#include <string>
 
 
 namespace krypton::server::config {
@@ -16,8 +14,6 @@ namespace krypton::server::config {
         std::string password;
         std::string vhost;
         bool use_quorum_queues;
-        std::uint32_t message_ttl_ms;
-        std::uint32_t queue_max_bytes;
     };
 
     struct DatabaseConfig {
