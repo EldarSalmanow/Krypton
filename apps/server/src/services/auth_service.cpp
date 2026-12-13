@@ -1,6 +1,8 @@
 #include <krypton/services/auth_service.h>
+
+#include <krypton/api/validation.h>
+
 #include <krypton/repositories/user_repository.h>
-#include <krypton/api/protocol.h>
 #include <krypton/server/error.h>
 
 
@@ -10,11 +12,11 @@ namespace krypton::server::services {
         config::SecurityConfig config,
         std::shared_ptr<repositories::UserRepository> users,
         std::shared_ptr<core::IHasher> hasher,
-        std::shared_ptr<events::EventSubscriptions> events
+        std::shared_ptr<NotificationService> notifications
     ) : config_(config),
         users_(std::move(users)),
         hasher_(std::move(hasher)),
-        events_(std::move(events)) {}
+        notifications_(std::move(notifications)) {}
 
     auto AuthService::Register(
         const std::string &login,
@@ -43,9 +45,9 @@ namespace krypton::server::services {
             throw Error(ErrorCode::Unauthenticated, "Invalid login or password");
         }
 
-        auto [token, rooms] = users_->ReplaceSession(credentials->user.id, config_.token_ttl_minutes);
+        auto [token, disconnected_peers] = users_->ReplaceSession(credentials->user.id, config_.token_ttl_minutes);
 
-        ReportDisconnects(rooms);
+        NotifyPeersDisconnected(disconnected_peers);
 
         return Session {
             .user = std::move(credentials->user),
@@ -72,16 +74,16 @@ namespace krypton::server::services {
     auto AuthService::Logout(
         const Session &session
     ) -> void {
-        const auto rooms = users_->RevokeSession(session.token);
+        const auto disconnected_peers = users_->RevokeSession(session.token);
 
-        ReportDisconnects(rooms);
+        NotifyPeersDisconnected(disconnected_peers);
     }
 
-    auto AuthService::ReportDisconnects(
+    auto AuthService::NotifyPeersDisconnected(
         const std::vector<ChatPeer> &chats
     ) -> void {
         for (const auto &[chat_id, peer_id] : chats) {
-            events_->ChatChanged(peer_id, chat_id, api::v1::ChatEvent::PEER_LEFT);
+            notifications_->NotifyChatEvent(peer_id, chat_id, api::v1::ChatUpdatedNotification::PEER_LEFT);
         }
     }
 

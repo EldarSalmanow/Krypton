@@ -1,8 +1,8 @@
 #ifndef KRYPTON_SERVER_CONTACT_SERVICE_H
 #define KRYPTON_SERVER_CONTACT_SERVICE_H
 
-#include <krypton/events/events.h>
 #include <krypton/repositories/models.h>
+#include <krypton/services/notification_service.h>
 
 
 namespace krypton::server::repositories {
@@ -11,14 +11,13 @@ namespace krypton::server::repositories {
 
 }
 
-
 namespace krypton::server::services {
 
     class ContactService {
     public:
         ContactService(
             std::shared_ptr<repositories::ContactRepository> contacts,
-            std::shared_ptr<events::EventSubscriptions> events
+            std::shared_ptr<NotificationService> notifications
         );
 
     public:
@@ -44,7 +43,7 @@ namespace krypton::server::services {
 
     private:
         std::shared_ptr<repositories::ContactRepository> contacts_;
-        std::shared_ptr<events::EventSubscriptions> events_;
+        std::shared_ptr<NotificationService> notifications_;
     };
 
 } // namespace krypton::server::services

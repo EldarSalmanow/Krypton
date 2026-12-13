@@ -1,6 +1,7 @@
 #include <krypton/services/contact_service.h>
 
-#include <krypton/api/protocol.h>
+#include <krypton/api/validation.h>
+
 #include <krypton/repositories/contact_repository.h>
 #include <krypton/server/error.h>
 
@@ -9,9 +10,9 @@ namespace krypton::server::services {
 
     ContactService::ContactService(
         std::shared_ptr<repositories::ContactRepository> contacts,
-        std::shared_ptr<events::EventSubscriptions> events
+        std::shared_ptr<NotificationService> notifications
     ) : contacts_(std::move(contacts)),
-        events_(std::move(events)) {}
+        notifications_(std::move(notifications)) {}
 
     auto ContactService::CreateInvite(
         const User &user,
@@ -21,7 +22,7 @@ namespace krypton::server::services {
             throw Error(ErrorCode::InvalidArgument, "Invalid contact login");
         }
 
-        events_->ContactsChanged(contacts_->Request(user, login));
+        notifications_->NotifyContactsChanged(contacts_->Request(user, login));
     }
 
     auto ContactService::RespondToInvite(
@@ -33,7 +34,7 @@ namespace krypton::server::services {
             throw Error(ErrorCode::InvalidArgument, "Invalid invite ID");
         }
 
-        events_->ContactsChanged(contacts_->Respond(user, invite_id, accept));
+        notifications_->NotifyContactsChanged(contacts_->Respond(user, invite_id, accept));
     }
 
     auto ContactService::Delete(
@@ -44,12 +45,12 @@ namespace krypton::server::services {
             throw Error(ErrorCode::InvalidArgument, "Invalid user ID");
         }
 
-        const auto rooms = contacts_->Remove(user, peer_id);
+        const auto closed_chats = contacts_->Remove(user, peer_id);
 
-        events_->ContactsChanged(peer_id);
+        notifications_->NotifyContactsChanged(peer_id);
 
-        for (const auto &chat_id : rooms) {
-            events_->ChatChanged(peer_id, chat_id, api::v1::ChatEvent::CHAT_DELETED);
+        for (const auto &chat_id : closed_chats) {
+            notifications_->NotifyChatEvent(peer_id, chat_id, api::v1::ChatUpdatedNotification::DELETED);
         }
     }
 

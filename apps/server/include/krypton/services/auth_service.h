@@ -4,8 +4,7 @@
 #include <krypton/core/digest/hash.h>
 
 #include <krypton/config/config.h>
-#include <krypton/events/events.h>
-#include <krypton/repositories/models.h>
+#include <krypton/services/notification_service.h>
 
 
 namespace krypton::server::repositories {
@@ -22,7 +21,7 @@ namespace krypton::server::services {
             config::SecurityConfig config,
             std::shared_ptr<repositories::UserRepository> users,
             std::shared_ptr<core::IHasher> hasher,
-            std::shared_ptr<events::EventSubscriptions> events
+            std::shared_ptr<NotificationService> notifications
         );
 
     public:
@@ -45,14 +44,15 @@ namespace krypton::server::services {
         ) -> void;
 
     private:
-        auto ReportDisconnects(
+        auto NotifyPeersDisconnected(
             const std::vector<ChatPeer> &chats
         ) -> void;
 
+    private:
         config::SecurityConfig config_;
         std::shared_ptr<repositories::UserRepository> users_;
         std::shared_ptr<core::IHasher> hasher_;
-        std::shared_ptr<events::EventSubscriptions> events_;
+        std::shared_ptr<NotificationService> notifications_;
     };
 
 } // namespace krypton::server::services
