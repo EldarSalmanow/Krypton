@@ -107,6 +107,8 @@ namespace krypton::core {
 
     TEST(RC6AlgorithmTest, RejectsInvalidKeySize) {
         RC6Algorithm cipher;
-        EXPECT_THROW(cipher.SetEncryptionKey(std::array<std::uint8_t, 256>{}), std::invalid_argument);
+        const std::array<std::uint8_t, 256> key{};
+        EXPECT_THROW(cipher.SetEncryptionKey(key), std::invalid_argument);
+        EXPECT_THROW(cipher.SetDecryptionKey(key), std::invalid_argument);
     }
 } // namespace krypton::core

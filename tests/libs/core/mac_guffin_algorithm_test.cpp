@@ -44,7 +44,10 @@ namespace krypton::core {
             cipher.EncryptBlock(plaintexts[i], output);
             EXPECT_EQ(output, ciphertexts[i]);
 
-            output = ciphertexts[i];
+            output = plaintexts[i];
+            cipher.EncryptBlock(output, output);
+            EXPECT_EQ(output, ciphertexts[i]);
+
             cipher.SetDecryptionKey(keys[i]);
             cipher.DecryptBlock(output, output);
             EXPECT_EQ(output, plaintexts[i]);
@@ -72,5 +75,6 @@ namespace krypton::core {
     TEST(MacGuffinAlgorithmTest, RejectsInvalidKeySize) {
         MacGuffinAlgorithm cipher;
         EXPECT_THROW(cipher.SetEncryptionKey({}), std::invalid_argument);
+        EXPECT_THROW(cipher.SetDecryptionKey({}), std::invalid_argument);
     }
 } // namespace krypton::core
