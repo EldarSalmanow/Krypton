@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <stdexcept>
 
 
@@ -48,20 +49,50 @@ namespace krypton::core {
         }
     }
 
+    TEST(CipherFactoryTest, UsesTheEntireRC6Key) {
+        std::array<std::uint8_t, 32> key{};
+        key.back() = 1;
+        const std::vector<std::uint8_t> block(16);
+        std::array<std::uint8_t, 16> expected{};
+        RC6Algorithm rc6;
+        rc6.SetEncryptionKey(key);
+        rc6.EncryptBlock(block, expected);
+
+        auto context = CipherFactory::Create({CipherAlgorithm::RC6, CipherMode::ECB, PaddingMode::PKCS7}, key);
+        const auto encrypted = context.Encrypt(block);
+        ASSERT_GE(encrypted.size(), expected.size());
+        EXPECT_TRUE(std::ranges::equal(std::span(encrypted).first<16>(), expected));
+    }
+
+    TEST(CipherFactoryTest, RejectsInvalidModeParameters) {
+        const std::array<std::uint8_t, 16> key{};
+        const std::vector<std::uint8_t> iv(16);
+        CipherSettings settings{CipherAlgorithm::RC6, CipherMode::ECB, PaddingMode::PKCS7};
+        EXPECT_THROW(CipherFactory::Create(settings, key, {iv}), std::invalid_argument);
+
+        settings.mode = CipherMode::CBC;
+        EXPECT_THROW(CipherFactory::Create(settings, key), std::invalid_argument);
+
+        settings.mode = CipherMode::RandomDelta;
+        EXPECT_THROW(CipherFactory::Create(settings, key, {iv}), std::invalid_argument);
+        EXPECT_THROW(CipherFactory::Create(settings, key, {iv, 0}), std::invalid_argument);
+        EXPECT_THROW(CipherFactory::Create(settings, key, {iv, 2}), std::invalid_argument);
+    }
+
     TEST(SymmetricCipherContextTest, KeepsHighCounterBytesInCtrAndRandomDelta) {
         // IV and delta are both 2^64 - 1. The third block uses IV + 2 * delta.
-        std::array<std::uint8_t, 24> key{};
-        std::fill(key.begin() + 16, key.end(), 0xff);
-        std::array<std::uint8_t, 16> iv{};
+        const std::array<std::uint8_t, 16> key{};
+        const auto delta = std::numeric_limits<std::uint64_t>::max();
+        std::vector<std::uint8_t> iv(16);
         std::fill(iv.begin() + 8, iv.end(), 0xff);
         RC6Algorithm rc6;
-        rc6.SetEncryptionKey(std::span(key).first<16>());
+        rc6.SetEncryptionKey(key);
 
         for (auto mode : {CipherMode::CTR, CipherMode::RandomDelta}) {
-            auto context = CipherFactory::Create({CipherAlgorithm::RC6, mode, PaddingMode::PKCS7}, key, iv);
+            auto context = CipherFactory::Create({CipherAlgorithm::RC6, mode, PaddingMode::PKCS7}, key, {iv, delta});
             const auto data = context.Encrypt(std::vector<std::uint8_t>(48));
 
-            std::array<std::uint8_t, 16> counter{};
+            std::vector<std::uint8_t> counter(16);
             if (mode == CipherMode::CTR) {
                 counter[7] = 1;
                 counter[15] = 1;
@@ -81,7 +112,7 @@ namespace krypton::core {
     TEST(SymmetricCipherContextTest, KeepsModeStateAcrossProgressUpdates) {
         const std::array<std::uint8_t, 16> key{};
         const std::vector<std::uint8_t> iv(16, 1);
-        auto context = CipherFactory::Create({CipherAlgorithm::RC6, CipherMode::CBC, PaddingMode::PKCS7}, key, iv);
+        auto context = CipherFactory::Create({CipherAlgorithm::RC6, CipherMode::CBC, PaddingMode::PKCS7}, key, {iv});
         const std::vector<std::uint8_t> plain_text(600 * 1024 + 3, 42);
         std::vector<double> progress;
         const auto report = [&](double value) { progress.push_back(value); };
@@ -96,7 +127,7 @@ namespace krypton::core {
 
     TEST(SymmetricCipherContextTest, StopsCipherAfterProgressCallback) {
         const std::array<std::uint8_t, 16> key{};
-        auto cipher = CipherFactory::Create({CipherAlgorithm::RC6, CipherMode::ECB, PaddingMode::PKCS7}, key, {});
+        auto cipher = CipherFactory::Create({CipherAlgorithm::RC6, CipherMode::ECB, PaddingMode::PKCS7}, key);
         std::stop_source stop;
         EXPECT_THROW(cipher.Encrypt({1, 2}, [&](double) { stop.request_stop(); }, stop.get_token()), std::runtime_error);
     }

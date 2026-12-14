@@ -133,6 +133,19 @@ namespace krypton::core::math {
         return min + value;
     }
 
+    auto GenerateRandomOdd(
+        std::size_t bits
+    ) -> BigInt {
+        if (bits == 0) {
+            throw std::invalid_argument("Bit length must be positive");
+        }
+
+        const BigInt lower = BigInt(1) << (bits - 1);
+        const BigInt upper = (lower << 1) - 1;
+
+        return GenerateRandomInRange(lower, upper) | 1;
+    }
+
     auto EncodeBigEndian(
         const BigInt &value,
         std::size_t size
@@ -140,14 +153,19 @@ namespace krypton::core::math {
         if (value < 0) {
             throw std::invalid_argument("Cannot encode a negative integer");
         }
+
         std::vector<std::uint8_t> bytes;
+
         if (value != 0) {
             boost::multiprecision::export_bits(value, std::back_inserter(bytes), 8);
         }
+
         if (bytes.size() > size) {
             throw std::invalid_argument("Integer does not fit the encoded size");
         }
+
         bytes.insert(bytes.begin(), size - bytes.size(), 0);
+
         return bytes;
     }
 
@@ -155,9 +173,11 @@ namespace krypton::core::math {
         std::span<const std::uint8_t> bytes
     ) -> BigInt {
         BigInt value = 0;
+
         if (!bytes.empty()) {
             boost::multiprecision::import_bits(value, bytes.begin(), bytes.end(), 8);
         }
+
         return value;
     }
 

@@ -27,7 +27,7 @@ namespace krypton::client {
         wire::Chat info;
         std::optional<KeyExchange> exchange;
 
-        [[nodiscard]] auto Key() const -> SessionKey {
+        [[nodiscard]] auto Key() const -> SessionKeyPtr {
             return exchange && exchange->sent ? exchange->Key() : nullptr;
         }
     };

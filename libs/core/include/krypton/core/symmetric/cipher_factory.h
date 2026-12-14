@@ -12,12 +12,10 @@ namespace krypton::core {
 
     class CipherFactory {
     public:
-        static auto RandomIv(CipherSettings settings) -> std::vector<std::uint8_t>;
-
         static auto Create(
             CipherSettings settings,
-            std::span<const std::uint8_t> session_key,
-            std::span<const std::uint8_t> iv
+            std::span<const std::uint8_t> key,
+            const CipherParams &params = {}
         ) -> SymmetricCipherContext;
     };
 

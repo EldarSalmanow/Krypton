@@ -1,5 +1,6 @@
 #include <krypton/client/crypto.h>
 
+#include <krypton/api/cipher.h>
 #include <krypton/core/bytes.h>
 #include <krypton/core/symmetric/cipher_factory.h>
 
@@ -7,7 +8,10 @@
 
 #include <algorithm>
 #include <limits>
+#include <span>
 #include <stdexcept>
+#include <utility>
+#include <vector>
 
 
 namespace krypton::client {
@@ -100,25 +104,29 @@ namespace krypton::client {
     auto Crypto::Encrypt(
         const Message &message,
         const wire::CipherSettings &settings,
-        std::span<const std::uint8_t> key,
+        const SessionKey &session,
         const Progress &progress,
         std::stop_token stop
     ) -> api::EncryptedData {
-        const auto cipher = Settings(settings);
-        auto iv = core::CipherFactory::RandomIv(cipher);
-        auto context = core::CipherFactory::Create(cipher, key, iv);
+        core::CipherParams params;
+        params.iv.resize(api::IvSize(settings));
+        params.delta = session.delta;
+        core::FillRandomBytes(params.iv);
 
-        return {std::move(iv), context.Encrypt(Serialize(message), progress, stop)};
+        auto context = core::CipherFactory::Create(Settings(settings), session.key, params);
+
+        return {std::move(params.iv), context.Encrypt(Serialize(message), progress, stop)};
     }
 
     auto Crypto::Decrypt(
         api::EncryptedData encrypted,
         const wire::CipherSettings &settings,
-        std::span<const std::uint8_t> key,
+        const SessionKey &session,
         const Progress &progress,
         std::stop_token stop
     ) -> Message {
-        auto context = core::CipherFactory::Create(Settings(settings), key, encrypted.iv);
+        const core::CipherParams params{std::move(encrypted.iv), session.delta};
+        auto context = core::CipherFactory::Create(Settings(settings), session.key, params);
 
         return Deserialize(context.Decrypt(std::move(encrypted.data), progress, stop));
     }

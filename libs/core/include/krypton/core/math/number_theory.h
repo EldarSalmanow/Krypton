@@ -43,6 +43,10 @@ namespace krypton::core::math {
         const BigInt &max
     ) -> BigInt;
 
+    auto GenerateRandomOdd(
+        std::size_t bits
+    ) -> BigInt;
+
     auto EncodeBigEndian(
         const BigInt &value,
         std::size_t size

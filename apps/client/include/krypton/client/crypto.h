@@ -4,7 +4,6 @@
 #include <krypton/api/transfer.h>
 
 #include <functional>
-#include <span>
 #include <stop_token>
 
 
@@ -17,7 +16,7 @@ namespace krypton::client {
         static auto Encrypt(
             const Message &message,
             const wire::CipherSettings &settings,
-            std::span<const std::uint8_t> key,
+            const SessionKey &session,
             const Progress &progress,
             std::stop_token stop
         ) -> api::EncryptedData;
@@ -25,7 +24,7 @@ namespace krypton::client {
         static auto Decrypt(
             api::EncryptedData encrypted,
             const wire::CipherSettings &settings,
-            std::span<const std::uint8_t> key,
+            const SessionKey &session,
             const Progress &progress,
             std::stop_token stop
         ) -> Message;

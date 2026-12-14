@@ -265,7 +265,11 @@ namespace krypton::client {
         KeyExchange bob;
         alice.Accept(bob.PublicKey());
         bob.Accept(alice.PublicKey());
-        ASSERT_EQ(*alice.Key(), *bob.Key());
+        ASSERT_TRUE(alice.Key());
+        ASSERT_TRUE(bob.Key());
+        EXPECT_EQ(alice.Key()->key, bob.Key()->key);
+        EXPECT_EQ(alice.Key()->delta, bob.Key()->delta);
+        EXPECT_EQ(alice.Key()->delta & 1u, 1u);
         EXPECT_FALSE(alice.Accept(bob.PublicKey()));
 
         const Message file{"тест.bin", QByteArray("abc\0\0", 5)};

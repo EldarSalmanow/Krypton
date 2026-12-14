@@ -4,21 +4,15 @@
 #include <krypton/core/symmetric/cipher_settings.h>
 #include <krypton/core/symmetric/interfaces/block_cipher.h>
 
-#include <any>
 #include <memory>
 #include <vector>
 
 
 namespace krypton::core {
 
-    struct CipherParams {
-        std::vector<std::uint8_t> iv;
-        std::vector<std::any> additional_args;
-    };
-
     class ICipherModeStrategy {
     public:
-        virtual ~ICipherModeStrategy();
+        virtual ~ICipherModeStrategy() = default;
 
     public:
         virtual auto EncryptChunk(
@@ -40,9 +34,6 @@ namespace krypton::core {
 
     class ECBCipherStrategy : public ICipherModeStrategy {
     public:
-        ECBCipherStrategy();
-
-    public:
         auto EncryptChunk(
             std::span<const std::uint8_t> in,
             std::span<std::uint8_t> out,
@@ -62,7 +53,9 @@ namespace krypton::core {
 
     class CBCCipherStrategy : public ICipherModeStrategy {
     public:
-        explicit CBCCipherStrategy(std::vector<std::uint8_t> iv);
+        explicit CBCCipherStrategy(
+            std::vector<std::uint8_t> iv
+        );
 
     public:
         auto EncryptChunk(
@@ -79,7 +72,7 @@ namespace krypton::core {
 
         auto ResetState() -> void override;
 
-        auto RequiresPadding() const -> bool;
+        auto RequiresPadding() const -> bool override;
 
     private:
         std::vector<std::uint8_t> init_iv_;
@@ -88,7 +81,9 @@ namespace krypton::core {
 
     class PCBCCipherStrategy : public ICipherModeStrategy {
     public:
-        explicit PCBCCipherStrategy(std::vector<std::uint8_t> iv);
+        explicit PCBCCipherStrategy(
+            std::vector<std::uint8_t> iv
+        );
 
     public:
         auto EncryptChunk(
@@ -105,7 +100,7 @@ namespace krypton::core {
 
         auto ResetState() -> void override;
 
-        auto RequiresPadding() const -> bool;
+        auto RequiresPadding() const -> bool override;
 
     private:
         std::vector<std::uint8_t> init_iv_;
@@ -114,7 +109,9 @@ namespace krypton::core {
 
     class CFBCipherStrategy : public ICipherModeStrategy {
     public:
-        explicit CFBCipherStrategy(std::vector<std::uint8_t> iv);
+        explicit CFBCipherStrategy(
+            std::vector<std::uint8_t> iv
+        );
 
     public:
         auto EncryptChunk(
@@ -131,7 +128,7 @@ namespace krypton::core {
 
         auto ResetState() -> void override;
 
-        auto RequiresPadding() const -> bool;
+        auto RequiresPadding() const -> bool override;
 
     private:
         std::vector<std::uint8_t> init_iv_;
@@ -140,7 +137,9 @@ namespace krypton::core {
 
     class OFBCipherStrategy : public ICipherModeStrategy {
     public:
-        explicit OFBCipherStrategy(std::vector<std::uint8_t> iv);
+        explicit OFBCipherStrategy(
+            std::vector<std::uint8_t> iv
+        );
 
     public:
         auto EncryptChunk(
@@ -157,7 +156,7 @@ namespace krypton::core {
 
         auto ResetState() -> void override;
 
-        auto RequiresPadding() const -> bool;
+        auto RequiresPadding() const -> bool override;
 
     private:
         std::vector<std::uint8_t> init_iv_;
@@ -166,7 +165,9 @@ namespace krypton::core {
 
     class CTRCipherStrategy : public ICipherModeStrategy {
     public:
-        explicit CTRCipherStrategy(std::vector<std::uint8_t> iv);
+        explicit CTRCipherStrategy(
+            std::vector<std::uint8_t> iv
+        );
 
     public:
         auto EncryptChunk(
@@ -183,7 +184,7 @@ namespace krypton::core {
 
         auto ResetState() -> void override;
 
-        auto RequiresPadding() const -> bool;
+        auto RequiresPadding() const -> bool override;
 
     private:
         std::vector<std::uint8_t> init_iv_;
@@ -192,8 +193,10 @@ namespace krypton::core {
 
     class RandomDeltaCipherStrategy : public ICipherModeStrategy {
     public:
-        RandomDeltaCipherStrategy(std::vector<std::uint8_t> iv,
-                                  const std::uint64_t delta);
+        RandomDeltaCipherStrategy(
+            std::vector<std::uint8_t> iv,
+            std::uint64_t delta
+        );
 
     public:
         auto EncryptChunk(
@@ -210,7 +213,7 @@ namespace krypton::core {
 
         auto ResetState() -> void override;
 
-        auto RequiresPadding() const -> bool;
+        auto RequiresPadding() const -> bool override;
 
     private:
         std::vector<std::uint8_t> init_iv_;

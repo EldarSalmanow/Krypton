@@ -3,9 +3,9 @@
 
 #include <array>
 #include <concepts>
-#include <cstddef>
 #include <cstdint>
 #include <span>
+#include <stdexcept>
 
 
 namespace krypton::core {
@@ -13,6 +13,26 @@ namespace krypton::core {
     auto FillRandomBytes(std::span<std::uint8_t> bytes) -> void;
 
     auto SecureZeroBytes(std::span<std::uint8_t> bytes) noexcept -> void;
+
+    auto AddToCounter(
+        std::span<std::uint8_t> counter,
+        std::uint64_t index,
+        std::uint64_t step = 1
+    ) -> void;
+
+    template <std::unsigned_integral Word>
+    constexpr auto LoadBigEndian(std::span<const std::uint8_t> bytes) -> Word {
+        if (bytes.size() < sizeof(Word)) {
+            throw std::invalid_argument("Not enough bytes to read a word");
+        }
+
+        Word word = 0;
+        for (std::size_t i = 0; i < sizeof(Word); ++i) {
+            word = static_cast<Word>((word << 8) | bytes[i]);
+        }
+
+        return word;
+    }
 
     template <std::unsigned_integral Word>
     constexpr auto LoadLittleEndian(std::span<const std::uint8_t> bytes) -> Word {

@@ -7,6 +7,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <stdexcept>
 
 
 namespace krypton::core {
@@ -15,6 +16,14 @@ namespace krypton::core {
         std::array<std::uint8_t, 4> bytes{1, 2, 3, 4};
         SecureZeroBytes(std::span(bytes).subspan(1, 2));
         EXPECT_EQ(bytes, (std::array<std::uint8_t, 4>{1, 0, 0, 4}));
+    }
+
+    TEST(BytesTest, ReadsBigEndianAndWrapsCounter) {
+        std::array<std::uint8_t, 2> counter{0xff, 0xfe};
+        EXPECT_EQ(LoadBigEndian<std::uint16_t>(counter), 0xfffe);
+        AddToCounter(counter, 2);
+        EXPECT_EQ(LoadBigEndian<std::uint16_t>(counter), 0);
+        EXPECT_THROW(LoadBigEndian<std::uint32_t>(counter), std::invalid_argument);
     }
 
     TEST(PrimitiveRootTest, CountsRootsForPrimeAndCompositeModuli) {
@@ -34,28 +43,32 @@ namespace krypton::core {
     }
 
     TEST(DiffieHellmanTest, MatchesSmallReferenceVector) {
-        const DHParameters parameters{23, 5};
+        const DiffieHellmanService dh({23, 5});
 
-        EXPECT_EQ(DiffieHellmanService::ComputeSharedSecret(parameters, 6, 19), BigInt(2));
-        EXPECT_EQ(DiffieHellmanService::ComputeSharedSecret(parameters, 15, 8), BigInt(2));
+        EXPECT_EQ(dh.ComputeSharedSecret(6, 19), BigInt(2));
+        EXPECT_EQ(dh.ComputeSharedSecret(15, 8), BigInt(2));
     }
 
     TEST(DiffieHellmanTest, ComputesSameSecretForBothParticipants) {
-        const DHParameters parameters{BigInt(api::CHAT_DH_PRIME), api::CHAT_DH_GENERATOR};
-        const auto alice = DiffieHellmanService::GenerateKeyPair(parameters, 256);
-        const auto bob = DiffieHellmanService::GenerateKeyPair(parameters, 256);
+        const DiffieHellmanService dh({BigInt(api::CHAT_DH_PRIME), api::CHAT_DH_GENERATOR});
+        const auto alice = dh.GenerateKeyPair();
+        const auto bob = dh.GenerateKeyPair();
 
         EXPECT_LT(alice.private_key, BigInt(1) << 256);
-        EXPECT_EQ(DiffieHellmanService::ComputeSharedSecret(parameters, alice.private_key, bob.public_key),
-                  DiffieHellmanService::ComputeSharedSecret(parameters, bob.private_key, alice.public_key));
+        EXPECT_EQ(dh.ComputeSharedSecret(alice.private_key, bob.public_key),
+                  dh.ComputeSharedSecret(bob.private_key, alice.public_key));
     }
 
     TEST(DiffieHellmanTest, RejectsTrivialAndInvalidSubgroupKeys) {
-        const DHParameters parameters{23, 2};
+        const DiffieHellmanService dh({23, 2});
 
+        EXPECT_TRUE(dh.IsValidPublicKey(8));
         for (const int key : {0, 1, 21, 22}) {
-            EXPECT_THROW(DiffieHellmanService::ComputeSharedSecret(parameters, 6, key), std::invalid_argument);
+            EXPECT_FALSE(dh.IsValidPublicKey(key));
+            EXPECT_THROW(dh.ComputeSharedSecret(6, key), std::invalid_argument);
         }
+        EXPECT_THROW(dh.ComputeSharedSecret(11, 8), std::invalid_argument);
+        EXPECT_THROW(dh.GenerateKeyPair(1), std::invalid_argument);
     }
 
     TEST(DiffieHellmanTest, GeneratesSafePrimeAndGenerator) {

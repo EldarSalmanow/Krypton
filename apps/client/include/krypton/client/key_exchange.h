@@ -2,21 +2,29 @@
 
 #include <krypton/core/asymmetric/diffie_hellman.h>
 
+#include <array>
+#include <cstdint>
 #include <memory>
 #include <string>
-#include <vector>
 
 
 namespace krypton::client {
 
-    using SessionKey = std::shared_ptr<const std::vector<std::uint8_t>>;
+    struct SessionKey {
+        std::array<std::uint8_t, 16> key{};
+        std::uint64_t delta{};
+
+        ~SessionKey();
+    };
+
+    using SessionKeyPtr = std::shared_ptr<const SessionKey>;
 
     class KeyExchange {
     public:
         KeyExchange();
 
         [[nodiscard]] auto PublicKey() const -> const std::string & { return public_key_; }
-        [[nodiscard]] auto Key() const -> SessionKey { return key_; }
+        [[nodiscard]] auto Key() const -> SessionKeyPtr { return key_; }
 
         auto Accept(const std::string &peer) -> bool;
 
@@ -26,7 +34,7 @@ namespace krypton::client {
         core::BigInt private_key_;
         std::string public_key_;
         std::string peer_;
-        SessionKey key_;
+        SessionKeyPtr key_;
     };
 
 } // namespace krypton::client

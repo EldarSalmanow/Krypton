@@ -1,6 +1,10 @@
 #ifndef KRYPTON_CORE_CIPHER_SETTINGS_H
 #define KRYPTON_CORE_CIPHER_SETTINGS_H
 
+#include <cstdint>
+#include <optional>
+#include <vector>
+
 
 namespace krypton::core {
 
@@ -30,6 +34,11 @@ namespace krypton::core {
         CipherAlgorithm algorithm;
         CipherMode mode;
         PaddingMode padding;
+    };
+
+    struct CipherParams {
+        std::vector<std::uint8_t> iv;
+        std::optional<std::uint64_t> delta = std::nullopt;
     };
 
 } // namespace krypton::core

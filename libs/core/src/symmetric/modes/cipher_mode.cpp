@@ -1,19 +1,47 @@
 #include <krypton/core/symmetric/modes/cipher_mode.h>
 
-#include <krypton/core/base/bit_operations.h>
-#include <krypton/core/base/counter.h>
-#include <krypton/core/base/parallel_for.h>
+#include <krypton/core/bytes.h>
 
 #include <algorithm>
+#include <future>
 #include <stdexcept>
+#include <thread>
 #include <utility>
 
 
 namespace krypton::core {
 
-    ICipherModeStrategy::~ICipherModeStrategy() = default;
+    namespace {
 
-    ECBCipherStrategy::ECBCipherStrategy() = default;
+        template <typename Function>
+        auto ParallelFor(std::size_t count, Function process) -> void {
+            if (count == 0) {
+                return;
+            }
+
+            const auto threads = std::min<std::size_t>(count, std::max(1u, std::thread::hardware_concurrency()));
+            const auto chunk = (count + threads - 1) / threads;
+
+            auto run = [&](std::size_t start) {
+                const auto end = std::min(start + chunk, count);
+                for (std::size_t i = start; i < end; ++i) {
+                    process(i);
+                }
+            };
+
+            std::vector<std::future<void>> workers;
+            for (std::size_t start = chunk; start < count; start += chunk) {
+                workers.push_back(std::async(std::launch::async, run, start));
+            }
+
+            run(0);
+
+            for (auto &worker : workers) {
+                worker.get();
+            }
+        }
+
+    } // namespace
 
     auto ECBCipherStrategy::EncryptChunk(
         std::span<const std::uint8_t> in,
@@ -47,9 +75,8 @@ namespace krypton::core {
 
     CBCCipherStrategy::CBCCipherStrategy(
         std::vector<std::uint8_t> iv
-    ) : init_iv_(std::move(iv)) {
-        curr_iv_ = init_iv_;
-    }
+    ) : init_iv_(std::move(iv)),
+        curr_iv_(init_iv_) {}
 
     auto CBCCipherStrategy::EncryptChunk(
         std::span<const std::uint8_t> in,
@@ -104,9 +131,8 @@ namespace krypton::core {
 
     PCBCCipherStrategy::PCBCCipherStrategy(
         std::vector<std::uint8_t> iv
-    ) : init_iv_(std::move(iv)) {
-        curr_iv_ = init_iv_;
-    }
+    ) : init_iv_(std::move(iv)),
+        curr_iv_(init_iv_) {}
 
     auto PCBCCipherStrategy::EncryptChunk(
         std::span<const std::uint8_t> in,
@@ -115,15 +141,13 @@ namespace krypton::core {
     ) -> void {
         const auto block_size = cipher.BlockSize();
 
-        std::vector<std::uint8_t> tmp(block_size);
         for (std::size_t i = 0; i < in.size(); i += block_size) {
             const auto in_block = in.subspan(i, block_size);
             const auto out_block = out.subspan(i, block_size);
 
             Xor(out_block, in_block, curr_iv_);
 
-            cipher.EncryptBlock(out_block, tmp);
-            std::copy_n(tmp.begin(), block_size, out_block.begin());
+            cipher.EncryptBlock(out_block, out_block);
 
             Xor(curr_iv_, in_block, out_block);
         }
@@ -158,9 +182,8 @@ namespace krypton::core {
 
     CFBCipherStrategy::CFBCipherStrategy(
         std::vector<std::uint8_t> iv
-    ) : init_iv_(std::move(iv)) {
-        curr_iv_ = init_iv_;
-    }
+    ) : init_iv_(std::move(iv)),
+        curr_iv_(init_iv_) {}
 
     auto CFBCipherStrategy::EncryptChunk(
         std::span<const std::uint8_t> in,
@@ -217,9 +240,8 @@ namespace krypton::core {
 
     OFBCipherStrategy::OFBCipherStrategy(
         std::vector<std::uint8_t> iv
-    ) : init_iv_(std::move(iv)) {
-        curr_iv_ = init_iv_;
-    }
+    ) : init_iv_(std::move(iv)),
+        curr_iv_(init_iv_) {}
 
     auto OFBCipherStrategy::EncryptChunk(
         std::span<const std::uint8_t> in,
@@ -264,20 +286,22 @@ namespace krypton::core {
         const ISymmetricBlockCipher &cipher
     ) -> void {
         const auto block_size = cipher.BlockSize();
-        const auto chunk_start_idx = block_index_;
+        const auto count = in.size() / block_size;
 
-        ParallelFor(in.size() / block_size, [&] (std::size_t i) -> void {
-            std::vector<std::uint8_t> counter = init_iv_;
-            AddToCounter(counter, chunk_start_idx + i);
+        ParallelFor(count, [&] (std::size_t i) -> void {
+            auto counter = init_iv_;
 
+            AddToCounter(counter, block_index_ + i);
+
+            const auto in_block = in.subspan(i * block_size, block_size);
             const auto out_block = out.subspan(i * block_size, block_size);
 
             cipher.EncryptBlock(counter, out_block);
 
-            Xor(out_block, in.subspan(i * block_size, block_size));
+            Xor(out_block, in_block);
         });
 
-        block_index_ += in.size() / block_size;
+        block_index_ += count;
     }
 
     auto CTRCipherStrategy::DecryptChunk(
@@ -309,20 +333,22 @@ namespace krypton::core {
         const ISymmetricBlockCipher &cipher
     ) -> void {
         const auto block_size = cipher.BlockSize();
-        const auto chunk_start_index = block_index_;
+        const auto count = in.size() / block_size;
 
-        ParallelFor(in.size() / block_size, [&] (const std::size_t i) {
-            std::vector<std::uint8_t> counter = init_iv_;
-            AddCounterProduct(counter, chunk_start_index + i, delta_);
+        ParallelFor(count, [&] (std::size_t i) -> void {
+            auto counter = init_iv_;
 
+            AddToCounter(counter, block_index_ + i, delta_);
+
+            const auto in_block = in.subspan(i * block_size, block_size);
             const auto out_block = out.subspan(i * block_size, block_size);
 
             cipher.EncryptBlock(counter, out_block);
 
-            Xor(out_block, in.subspan(i * block_size, block_size));
+            Xor(out_block, in_block);
         });
 
-        block_index_ += in.size() / block_size;
+        block_index_ += count;
     }
 
     auto RandomDeltaCipherStrategy::DecryptChunk(
@@ -345,10 +371,6 @@ namespace krypton::core {
         CipherMode mode,
         const CipherParams &params
     ) -> std::unique_ptr<ICipherModeStrategy> {
-        if (mode == CipherMode::RandomDelta && params.additional_args.empty()) {
-            throw std::runtime_error("[ERROR] Delta value not provided for `RandomDelta` cipher mode!");
-        }
-
         switch (mode) {
             case CipherMode::ECB: {
                 return std::make_unique<ECBCipherStrategy>();
@@ -369,9 +391,11 @@ namespace krypton::core {
                 return std::make_unique<CTRCipherStrategy>(params.iv);
             }
             case CipherMode::RandomDelta: {
-                std::uint64_t delta = std::any_cast<std::uint64_t>(params.additional_args.front());
+                if (!params.delta) {
+                    throw std::invalid_argument("Missing Random Delta step");
+                }
 
-                return std::make_unique<RandomDeltaCipherStrategy>(params.iv, delta);
+                return std::make_unique<RandomDeltaCipherStrategy>(params.iv, *params.delta);
             }
             default: {
                 throw std::runtime_error("[ERROR] Unknown cipher mode!");

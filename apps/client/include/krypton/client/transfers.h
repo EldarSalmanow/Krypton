@@ -50,7 +50,7 @@ namespace krypton::client {
         struct Incoming {
             std::shared_ptr<Job> job;
             wire::CipherSettings settings;
-            SessionKey key;
+            SessionKeyPtr key;
             api::TransferReader reader;
             api::EncryptedData data;
             std::chrono::steady_clock::time_point updated;

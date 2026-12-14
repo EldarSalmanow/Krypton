@@ -21,9 +21,6 @@ namespace krypton::core {
         using Progress = std::function<void(double)>;
 
     public:
-        friend class CipherFactory;
-
-    public:
         SymmetricCipherContext(
             std::unique_ptr<ISymmetricBlockCipher> cipher,
             std::unique_ptr<ICipherModeStrategy> mode_strategy,
