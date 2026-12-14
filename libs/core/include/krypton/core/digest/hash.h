@@ -1,5 +1,5 @@
-#ifndef KRYPTON_HASH_H
-#define KRYPTON_HASH_H
+#ifndef KRYPTON_CORE_HASH_H
+#define KRYPTON_CORE_HASH_H
 
 #include <string>
 
@@ -35,4 +35,4 @@ namespace krypton::core {
 
 } // namespace krypton::core
 
-#endif //KRYPTON_HASH_H
+#endif //KRYPTON_CORE_HASH_H

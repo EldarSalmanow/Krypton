@@ -1,5 +1,5 @@
-#ifndef KRYPTON_KEY_DERIVATION_H
-#define KRYPTON_KEY_DERIVATION_H
+#ifndef KRYPTON_CORE_KEY_DERIVATION_H
+#define KRYPTON_CORE_KEY_DERIVATION_H
 
 #include <cstdint>
 #include <span>
@@ -7,8 +7,6 @@
 
 
 namespace krypton::core {
-
-    auto WipeKey(std::span<std::uint8_t> key) -> void;
 
     class IKeyDerivationFunction {
     public:
@@ -35,4 +33,4 @@ namespace krypton::core {
 
 } // namespace krypton::core
 
-#endif //KRYPTON_KEY_DERIVATION_H
+#endif //KRYPTON_CORE_KEY_DERIVATION_H

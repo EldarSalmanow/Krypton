@@ -1,7 +1,6 @@
 add_library(krypton_core STATIC
+        src/bytes.cpp
         src/asymmetric/diffie_hellman.cpp
-
-        src/base/random.cpp
 
         src/digest/hash.cpp
         src/digest/key_derivation.cpp

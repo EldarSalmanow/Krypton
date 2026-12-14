@@ -1,5 +1,5 @@
-#ifndef KRYPTON_PADDING_MODE_H
-#define KRYPTON_PADDING_MODE_H
+#ifndef KRYPTON_CORE_PADDING_MODE_H
+#define KRYPTON_CORE_PADDING_MODE_H
 
 #include <krypton/core/symmetric/cipher_settings.h>
 
@@ -12,7 +12,7 @@ namespace krypton::core {
 
     class IPaddingStrategy {
     public:
-        virtual ~IPaddingStrategy();
+        virtual ~IPaddingStrategy() = default;
 
     public:
         virtual auto ApplyPadding(
@@ -28,9 +28,6 @@ namespace krypton::core {
     // ANSI - 0 + size
     class AnsiX923PaddingStrategy : public IPaddingStrategy {
     public:
-        AnsiX923PaddingStrategy();
-
-    public:
         auto ApplyPadding(
             std::span<std::uint8_t> block,
             std::size_t valid_bytes
@@ -43,9 +40,6 @@ namespace krypton::core {
 
     // ISO - random + size
     class ISO10126PaddingStrategy : public IPaddingStrategy {
-    public:
-        ISO10126PaddingStrategy();
-
     public:
         auto ApplyPadding(
             std::span<std::uint8_t> block,
@@ -60,9 +54,6 @@ namespace krypton::core {
     // PKCS - size
     class PKCS7PaddingStrategy : public IPaddingStrategy {
     public:
-        PKCS7PaddingStrategy();
-
-    public:
         auto ApplyPadding(
             std::span<std::uint8_t> block,
             std::size_t valid_bytes
@@ -75,9 +66,6 @@ namespace krypton::core {
 
     // Zeros - zero :)
     class ZerosPaddingStrategy : public IPaddingStrategy {
-    public:
-        ZerosPaddingStrategy();
-
     public:
         auto ApplyPadding(
             std::span<std::uint8_t> block,
@@ -98,4 +86,4 @@ namespace krypton::core {
 
 } // namespace krypton::core
 
-#endif //KRYPTON_PADDING_MODE_H
+#endif //KRYPTON_CORE_PADDING_MODE_H

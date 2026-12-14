@@ -1,16 +1,10 @@
 #include <krypton/core/digest/key_derivation.h>
 
-#include <sodium/utils.h>
-
 #include <algorithm>
 #include <stdexcept>
 
 
 namespace krypton::core {
-
-    auto WipeKey(std::span<std::uint8_t> key) -> void {
-        sodium_memzero(key.data(), key.size());
-    }
 
     auto TruncationKDF::DeriveKey(
         std::span<const std::uint8_t> input_key,

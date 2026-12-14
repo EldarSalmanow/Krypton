@@ -1,4 +1,6 @@
 #include <krypton/core/asymmetric/diffie_hellman.h>
+#include <krypton/core/bytes.h>
+#include <krypton/core/math/primitive_root.h>
 #include <krypton/core/digest/key_derivation.h>
 #include <krypton/api/cipher.h>
 
@@ -8,6 +10,28 @@
 
 
 namespace krypton::core {
+
+    TEST(BytesTest, ClearsOnlyTheRequestedBytes) {
+        std::array<std::uint8_t, 4> bytes{1, 2, 3, 4};
+        SecureZeroBytes(std::span(bytes).subspan(1, 2));
+        EXPECT_EQ(bytes, (std::array<std::uint8_t, 4>{1, 0, 0, 4}));
+    }
+
+    TEST(PrimitiveRootTest, CountsRootsForPrimeAndCompositeModuli) {
+        const math::PrimitiveRootService roots;
+        EXPECT_EQ(roots.CountPrimitiveRoots(23), BigInt(10));
+        EXPECT_EQ(roots.CountPrimitiveRoots(18), BigInt(2));
+        EXPECT_EQ(roots.CountPrimitiveRoots(8), BigInt(0));
+    }
+
+    TEST(PrimalityTest, UsesValidBasesForEachAlgorithm) {
+        using primality::PrimalityTestType;
+        for (auto type : {PrimalityTestType::Fermat, PrimalityTestType::SolovayStrassen, PrimalityTestType::MillerRabin}) {
+            const auto test = primality::PrimalityTestFactory::CreatePrimalityTest(type);
+            EXPECT_TRUE(test->IsPrime(23, 0.999));
+            EXPECT_FALSE(test->IsPrime(9, 0.999));
+        }
+    }
 
     TEST(DiffieHellmanTest, MatchesSmallReferenceVector) {
         const DHParameters parameters{23, 5};

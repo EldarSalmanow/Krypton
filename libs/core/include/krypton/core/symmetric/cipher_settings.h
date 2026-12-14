@@ -1,14 +1,30 @@
-#ifndef KRYPTON_CIPHER_SETTINGS_H
-#define KRYPTON_CIPHER_SETTINGS_H
-
-#include <cstddef>
+#ifndef KRYPTON_CORE_CIPHER_SETTINGS_H
+#define KRYPTON_CORE_CIPHER_SETTINGS_H
 
 
 namespace krypton::core {
 
-    enum class CipherAlgorithm { MacGuffin, RC6 };
-    enum class CipherMode { ECB, CBC, PCBC, CFB, OFB, CTR, RandomDelta };
-    enum class PaddingMode { ANSI_X923, ISO_10126, PKCS7, Zeros };
+    enum class CipherAlgorithm {
+        MacGuffin,
+        RC6
+    };
+
+    enum class CipherMode {
+        ECB,
+        CBC,
+        PCBC,
+        CFB,
+        OFB,
+        CTR,
+        RandomDelta
+    };
+
+    enum class PaddingMode {
+        ANSI_X923,
+        ISO_10126,
+        PKCS7,
+        Zeros
+    };
 
     struct CipherSettings {
         CipherAlgorithm algorithm;
@@ -16,10 +32,6 @@ namespace krypton::core {
         PaddingMode padding;
     };
 
-    auto CipherIvSize(
-        CipherSettings settings
-    ) -> std::size_t;
-
 } // namespace krypton::core
 
-#endif //KRYPTON_CIPHER_SETTINGS_H
+#endif //KRYPTON_CORE_CIPHER_SETTINGS_H

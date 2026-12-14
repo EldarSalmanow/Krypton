@@ -1,0 +1,22 @@
+broker:
+  host: 127.0.0.1
+  port: 5672
+  username: krypton
+  password: krypton_dev
+#  username: krypton
+#  password: ""
+  vhost: "/"
+  use_quorum_queues: false
+
+database:
+  connection_string: "host=127.0.0.1 port=5433 dbname=krypton user=krypton password=krypton_dev connect_timeout=5"
+  pool_size: 4
+#  connection_string: ""
+#  pool_size: 8
+
+network:
+  listen_address: "127.0.0.1:50051"
+  max_receive_mb: 2
+
+security:
+  token_ttl_minutes: 120

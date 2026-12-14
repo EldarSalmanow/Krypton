@@ -1,5 +1,5 @@
-#ifndef KRYPTON_DIFFIE_HELLMAN_H
-#define KRYPTON_DIFFIE_HELLMAN_H
+#ifndef KRYPTON_CORE_DIFFIE_HELLMAN_H
+#define KRYPTON_CORE_DIFFIE_HELLMAN_H
 
 #include <krypton/core/math/primality_test.h>
 
@@ -15,6 +15,7 @@ namespace krypton::core {
         BigInt public_key;
     };
 
+    // TODO: make statefull DH service?
     class DiffieHellmanService {
     public:
         static auto GenerateParameters(
@@ -37,4 +38,4 @@ namespace krypton::core {
 
 } // namespace krypton::core
 
-#endif //KRYPTON_DIFFIE_HELLMAN_H
+#endif //KRYPTON_CORE_DIFFIE_HELLMAN_H

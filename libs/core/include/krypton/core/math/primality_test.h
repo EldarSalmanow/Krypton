@@ -1,5 +1,5 @@
-#ifndef KRYPTON_PRIMALITY_TEST_H
-#define KRYPTON_PRIMALITY_TEST_H
+#ifndef KRYPTON_CORE_PRIMALITY_TEST_H
+#define KRYPTON_CORE_PRIMALITY_TEST_H
 
 #include <krypton/core/math/number_theory.h>
 
@@ -81,4 +81,4 @@ namespace krypton::core::primality {
 
 }
 
-#endif //KRYPTON_PRIMALITY_TEST_H
+#endif //KRYPTON_CORE_PRIMALITY_TEST_H

@@ -8,7 +8,6 @@
 
 namespace krypton::server {
 
-    // TODO: remove default path of config
     auto CommandLineParser::Parse(
         int argc,
         char **argv,
@@ -20,7 +19,7 @@ namespace krypton::server {
         args::HelpFlag help(parser, "help", "Show this help message", {'h', "help"});
         args::ValueFlag<std::string> config(
             parser, "file", "Base YAML configuration",
-            {'c', "config"}, "apps/server/configs/server.yml", args::Options::Single
+            {'c', "config"}, args::Options::Single
         );
         args::ValueFlag<std::string> overlay(
             parser, "file", "YAML configuration with overrides",

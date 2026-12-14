@@ -44,12 +44,12 @@ namespace krypton::server::repositories {
             pqxx::work &tx,
             const std::string &id
         ) -> ChatRoom {
-            const auto row = tx.exec(
+            const auto rows = tx.exec(
                 R"sql(SELECT * FROM chat_details WHERE id = $1)sql",
                 pqxx::params{id}
-            ).one_row_ref();
+            );
 
-            return ReadRoom(row);
+            return ReadRoom(rows.one_row_ref());
         }
 
         struct LockedChatState {

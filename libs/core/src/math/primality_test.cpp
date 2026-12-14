@@ -1,7 +1,6 @@
 #include <krypton/core/math/primality_test.h>
 
 #include <algorithm>
-#include <cmath>
 #include <stdexcept>
 
 

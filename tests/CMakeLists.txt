@@ -18,8 +18,8 @@ include(GoogleTest)
 gtest_discover_tests(krypton_tests)
 
 add_executable(krypton_server_tests
-        server/notification_service_test.cpp
-        server/transfer_service_test.cpp
+        apps/server/notification_service_test.cpp
+        apps/server/transfer_service_test.cpp
         ../apps/server/src/messaging/broker.cpp
         ../apps/server/src/messaging/notifications.cpp
         ../apps/server/src/repositories/repository.cpp
@@ -44,3 +44,20 @@ if(WIN32)
 endif()
 
 gtest_discover_tests(krypton_server_tests)
+
+find_package(Qt6 6.5 REQUIRED COMPONENTS Quick QuickControls2 Sql)
+
+add_executable(krypton_client_tests apps/client/client_test.cpp)
+target_link_libraries(krypton_client_tests PRIVATE
+        krypton_client_lib
+        Qt6::Quick
+        Qt6::QuickControls2
+        GTest::gtest
+)
+
+add_test(NAME ClientTests COMMAND krypton_client_tests)
+set_tests_properties(ClientTests PROPERTIES
+        WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/apps/client/resources/qml"
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
+)

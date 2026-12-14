@@ -5,28 +5,6 @@
 
 namespace krypton::core::math {
 
-    auto DistinctPrimeFactors(
-        BigInt n
-    ) -> std::vector<BigInt> {
-        std::vector<BigInt> factors;
-
-        for (BigInt p = 2; p * p <= n; ++p) {
-            if (n % p == 0) {
-                factors.push_back(p);
-
-                do {
-                    n /= p;
-                } while (n % p == 0);
-            }
-        }
-
-        if (n > 1) {
-            factors.push_back(n);
-        }
-
-        return factors;
-    }
-
     auto PrimitiveRootService::HasPrimitiveRoots(
         BigInt n
     ) const -> bool {
@@ -60,9 +38,9 @@ namespace krypton::core::math {
             return 0;
         }
 
-        const auto phi_n = EulerFunction<detail::EulerFunctionMATImpl>(n);
+        const auto phi_n = EulerFunction(n);
 
-        const auto phi_phi_n = EulerFunction<detail::EulerFunctionMATImpl>(phi_n);
+        const auto phi_phi_n = EulerFunction(phi_n);
 
         return phi_phi_n;
     }
@@ -101,7 +79,7 @@ namespace krypton::core::math {
             return false;
         }
 
-        const auto phi_n = EulerFunction<detail::EulerFunctionMATImpl>(n);
+        const auto phi_n = EulerFunction(n);
 
         return IsPrimitiveRoot(g, n, phi_n, DistinctPrimeFactors(phi_n));
     }
@@ -146,7 +124,7 @@ namespace krypton::core::math {
             return std::nullopt;
         }
 
-        const auto phi_n = EulerFunction<detail::EulerFunctionMATImpl>(n);
+        const auto phi_n = EulerFunction(n);
 
         return FindFirstPrimitiveRoot(n, phi_n, DistinctPrimeFactors(phi_n));
     }
@@ -180,7 +158,7 @@ namespace krypton::core::math {
             return {};
         }
 
-        const auto phi_n = EulerFunction<detail::EulerFunctionMATImpl>(n);
+        const auto phi_n = EulerFunction(n);
 
         return FindAllPrimitiveRoots(n, phi_n, DistinctPrimeFactors(phi_n));
     }

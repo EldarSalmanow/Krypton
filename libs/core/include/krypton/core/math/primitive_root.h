@@ -1,5 +1,5 @@
-#ifndef KRYPTON_PRIMITIVE_ROOT_H
-#define KRYPTON_PRIMITIVE_ROOT_H
+#ifndef KRYPTON_CORE_PRIMITIVE_ROOT_H
+#define KRYPTON_CORE_PRIMITIVE_ROOT_H
 
 #include <krypton/core/math/number_theory.h>
 
@@ -11,12 +11,6 @@
 namespace krypton::core::math {
 
     class PrimitiveRootService {
-    public:
-        PrimitiveRootService() = default;
-
-    public:
-        ~PrimitiveRootService() = default;
-
     public:
         auto HasPrimitiveRoots(
             BigInt n
@@ -67,4 +61,4 @@ namespace krypton::core::math {
 
 } // namespace krypton::core::math
 
-#endif //KRYPTON_PRIMITIVE_ROOT_H
+#endif //KRYPTON_CORE_PRIMITIVE_ROOT_H

@@ -1,5 +1,5 @@
 param(
-    [string]$Executable = 'cmake-build-server/apps/server/Debug/krypton_server.exe'
+    [string]$Executable = 'cmake-build-debug-visual-studio/apps/server/Debug/krypton_server.exe'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -9,7 +9,7 @@ try {
         throw "Server executable not found: $Executable"
     }
 
-    & (Resolve-Path -LiteralPath $Executable).Path --config apps/server/configs/server.yml --overlay apps/server/configs/server.dev.yml
+    & (Resolve-Path -LiteralPath $Executable).Path --config configs/server.yml --overlay configs/server.dev.yml
     exit $LASTEXITCODE
 } finally {
     Pop-Location

@@ -1,6 +1,6 @@
 #include <krypton/core/digest/hash.h>
 
-#include <krypton/core/private/sodium_init.h>
+#include "sodium_utils.h"
 
 #include <sodium.h>
 
@@ -9,10 +9,13 @@
 
 
 namespace krypton::core {
+
     namespace {
+
         constexpr auto PASSWORD_PASSES = 3;
         constexpr auto PASSWORD_MEMORY = 64 * 1024 * 1024;
         constexpr auto PASSWORD_ALGORITHM = crypto_pwhash_ALG_ARGON2ID13;
+
     } // namespace
 
     auto Argon2Hasher::Hash(

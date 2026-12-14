@@ -1,6 +1,6 @@
-#include <krypton/core/base/random.h>
+#include <krypton/core/bytes.h>
 
-#include <krypton/core/private/sodium_init.h>
+#include "sodium_utils.h"
 
 #include <sodium.h>
 
@@ -22,6 +22,12 @@ namespace krypton::core {
         detail::InitSodium();
         if (!bytes.empty()) {
             randombytes_buf(bytes.data(), bytes.size());
+        }
+    }
+
+    auto SecureZeroBytes(std::span<std::uint8_t> bytes) noexcept -> void {
+        if (!bytes.empty()) {
+            sodium_memzero(bytes.data(), bytes.size());
         }
     }
 
