@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtCore
 import QtQuick
 import QtQuick.Controls
@@ -6,105 +8,124 @@ import QtQuick.Layouts
 
 Item {
     id: page
-
     required property var client
-    readonly property bool connected: client.room.connected ?? false
-    property string attachmentId: ""
-    property string attachmentChat: ""
+    readonly property var room: client.room
+    readonly property string chatId: room.id ?? ""
+    readonly property bool available: client.online && !client.busy
+    readonly property bool canSend: available && !!room.ready && !client.sending
+
+    onChatIdChanged: input.clear()
+
+    function send() {
+        if (sendButton.enabled) {
+            client.sendText(input.text)
+            input.clear()
+        }
+    }
 
     FileDialog {
         id: openFile
-        title: qsTr("Выбрать вложение")
-        onAccepted: page.client.sendFile(selectedFile)
+        property string chat
+        title: qsTr("Выберите файл")
+        onAccepted: {
+            if (chat === page.chatId && page.canSend)
+                page.client.sendFile(selectedFile)
+        }
     }
 
     FileDialog {
         id: saveFile
-        title: qsTr("Сохранить вложение")
+        property string chat
+        property var row
+        title: qsTr("Сохранить файл")
         fileMode: FileDialog.SaveFile
         currentFolder: StandardPaths.writableLocation(StandardPaths.DownloadLocation)
         onAccepted: {
-            if (page.attachmentChat === page.client.selected)
-                page.client.exportFile(page.attachmentId, selectedFile)
+            if (chat === page.chatId)
+                page.client.exportFile(row, selectedFile)
         }
     }
 
     Dialog {
-        id: deleteRoom
-        title: qsTr("Закрыть чат?")
-        anchors.centerIn: parent
+        id: confirm
         modal: true
+        anchors.centerIn: parent
+        title: qsTr("Закрыть чат для обоих участников?")
         standardButtons: Dialog.Yes | Dialog.No
         onAccepted: page.client.deleteChat()
     }
 
     Label {
         anchors.centerIn: parent
-        visible: !page.client.selected
-        text: qsTr("Выбери чат или создай новый")
-        color: "#b9c4d7"
-        font.pixelSize: 17
+        visible: !page.chatId
+        color: palette.placeholderText
+        text: page.client.contacts.length ? qsTr("Выберите чат или создайте новый")
+                                         : qsTr("Откройте контакты и пригласите собеседника")
     }
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 18
-        visible: page.client.selected.length > 0
+        visible: !!page.chatId
         spacing: 12
 
         RowLayout {
-            Layout.fillWidth: true
-
             ColumnLayout {
                 Layout.fillWidth: true
-                spacing: 3
                 Label {
                     Layout.fillWidth: true
-                    text: page.client.room.peer ?? ""
-                    textFormat: Text.PlainText
-                    elide: Text.ElideRight
                     font.pixelSize: 22
                     font.bold: true
+                    elide: Text.ElideRight
+                    text: page.room.peer ?? ""
                 }
                 Label {
-                    Layout.fillWidth: true
-                    text: page.client.room.cipher ?? ""
-                    elide: Text.ElideRight
-                    color: "#b9c4d7"
+                    color: palette.placeholderText
+                    text: page.room.cipher ?? ""
                 }
             }
-            Button {
-                visible: !page.connected
-                enabled: page.client.online && !page.client.busy
+
+            PrimaryButton {
+                visible: !page.room.connected
                 text: qsTr("Подключиться")
+                enabled: page.available
                 onClicked: page.client.join()
             }
-            Button {
-                visible: page.connected
-                enabled: !page.client.busy
-                text: qsTr("Отключиться")
-                onClicked: page.client.leave(false)
-            }
-            Button {
-                visible: page.connected
-                enabled: !page.client.busy
-                text: qsTr("Отключить обоих")
-                onClicked: page.client.leave(true)
-            }
             ToolButton {
-                enabled: !page.client.busy
-                text: qsTr("Закрыть чат")
-                onClicked: deleteRoom.open()
+                text: qsTr("Действия…")
+                enabled: page.available
+                onClicked: actions.open()
+
+                Menu {
+                    id: actions
+                    y: parent.height
+                    x: parent.width - width
+                    MenuItem {
+                        text: qsTr("Отключиться")
+                        enabled: !!page.room.connected
+                        onTriggered: page.client.leave(false)
+                    }
+                    MenuItem {
+                        text: qsTr("Отключить обоих")
+                        enabled: !!page.room.connected
+                        onTriggered: page.client.leave(true)
+                    }
+                    MenuSeparator {}
+                    MenuItem { text: qsTr("Закрыть чат"); onTriggered: confirm.open() }
+                }
             }
         }
 
         Label {
-            text: !page.client.online ? qsTr("Поток событий недоступен")
-                 : !page.connected ? qsTr("Подключись к чату для отправки")
-                 : page.client.ready ? qsTr("Сеансовый ключ согласован")
-                 : qsTr("Ожидание собеседника и обмена ключами")
-            color: page.client.ready ? "#a5efd9" : "#b9c4d7"
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            color: page.room.ready ? palette.highlight : palette.placeholderText
+            text: !page.client.online ? qsTr("Соединение с сервером потеряно")
+                : !page.room.connected ? qsTr("Подключитесь к чату для отправки")
+                : page.room.ready ? qsTr("Сеансовый ключ согласован")
+                : qsTr("Ожидание собеседника и обмена ключами")
         }
+
+        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: palette.mid }
 
         ListView {
             id: messages
@@ -113,81 +134,81 @@ Item {
             clip: true
             spacing: 8
             model: page.client.messages
-            ScrollBar.vertical: ScrollBar {}
-            onCountChanged: Qt.callLater(positionViewAtEnd)
+            property bool followLatest: true
 
+            onMovementStarted: followLatest = false
+            onMovementEnded: followLatest = atYEnd
+            onContentHeightChanged: {
+                if (followLatest)
+                    Qt.callLater(messages.positionViewAtEnd)
+            }
+
+            ScrollBar.vertical: ScrollBar {}
+
+            header: Item {
+                width: messages.width
+                height: page.client.hasMore ? 42 : 0
+                ToolButton {
+                    anchors.centerIn: parent
+                    visible: page.client.hasMore
+                    enabled: !page.client.loading
+                    text: qsTr("Загрузить предыдущие")
+                    onClicked: {
+                        messages.followLatest = false
+                        page.client.loadMore()
+                    }
+                }
+            }
             delegate: Message {
-                id: message
                 required property var entry
                 width: messages.width
-                dataRow: message.entry
-                onExportRequested: (id, name) => {
-                    page.attachmentId = id
-                    page.attachmentChat = page.client.selected
+                dataRow: entry
+                onExportRequested: (row, name) => {
+                    saveFile.chat = page.chatId
+                    saveFile.row = row
                     saveFile.selectedFile = saveFile.currentFolder + "/" + encodeURIComponent(name)
                     saveFile.open()
                 }
             }
-        }
-
-        Repeater {
-            model: [page.client.upload, page.client.download]
-            delegate: RowLayout {
-                id: transfer
-                required property var modelData
-                required property int index
-                Layout.fillWidth: true
-                visible: !!transfer.modelData.stage
-
-                Label { text: transfer.modelData.stage ?? "" }
-                ProgressBar {
-                    Layout.fillWidth: true
-                    value: transfer.modelData.value ?? 0
-                }
-                ToolButton {
-                    text: qsTr("Отмена")
-                    onClicked: transfer.index === 0 ? page.client.cancelUpload() : page.client.cancelDownload()
+            Label {
+                anchors.centerIn: parent
+                visible: !messages.count && !page.client.loading
+                text: qsTr("Сообщений пока нет")
+                color: palette.placeholderText
+            }
+            Connections {
+                target: page.client
+                function onScrollToEnd() {
+                    messages.followLatest = true
+                    Qt.callLater(messages.positionViewAtEnd)
                 }
             }
         }
 
         RowLayout {
-            Layout.fillWidth: true
-
             Button {
+                verticalPadding: 8
                 text: qsTr("Файл…")
-                enabled: page.client.ready && !page.client.upload.stage
-                onClicked: openFile.open()
+                enabled: page.canSend
+                onClicked: {
+                    openFile.chat = page.chatId
+                    openFile.open()
+                }
             }
             TextField {
+                padding: 8
                 id: input
                 Layout.fillWidth: true
                 placeholderText: qsTr("Сообщение")
-                selectByMouse: true
-                enabled: page.client.ready
+                enabled: !!page.room.ready
                 onAccepted: page.send()
             }
-            Button {
+            PrimaryButton {
                 id: sendButton
-                highlighted: true
                 text: qsTr("Отправить")
-                enabled: page.client.ready && !page.client.upload.stage && input.text.trim().length > 0
+                enabled: page.canSend && input.text.trim().length > 0
                 onClicked: page.send()
             }
-        }
-    }
-
-    Connections {
-        target: page.client
-        function onSelectionChanged() {
-            input.clear()
-        }
-    }
-
-    function send() {
-        if (sendButton.enabled) {
-            client.sendText(input.text)
-            input.clear()
         }
     }
 }

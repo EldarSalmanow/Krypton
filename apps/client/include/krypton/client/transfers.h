@@ -1,11 +1,16 @@
 #pragma once
 
-#include <krypton/client/codec.h>
-#include <krypton/client/keyring.h>
+#include <krypton/client/crypto.h>
 
-#include <QObject>
+#include <QMap>
 #include <QThreadPool>
-#include <QVariantMap>
+#include <QTimer>
+#include <QUrl>
+#include <QVariant>
+
+#include <chrono>
+#include <list>
+
 
 namespace krypton::client {
 
@@ -15,59 +20,56 @@ namespace krypton::client {
         Q_OBJECT
 
     public:
-        struct Cipher {
-            api::v1::CipherSettings settings;
-            Keyring::Key key;
-        };
-
-        using Resolve = std::function<std::optional<Cipher>(const std::string &)>;
-
-        explicit Transfers(Resolve resolve);
+        explicit Transfers(QObject *parent = nullptr);
         ~Transfers() override;
 
-        auto Upload() const -> QVariantMap;
-        auto Download() const -> QVariantMap;
-        auto Send(std::shared_ptr<Gateway> gateway, std::string chat, Cipher cipher,
-                  Codec::Message message, QUrl file) -> void;
-        auto Receive(const api::v1::CipherFragment &fragment) -> void;
-        auto Resume() -> void;
-        auto CancelUpload() -> void;
-        auto CancelDownload() -> void;
+        auto Send(Gateway &gateway, const Chat &chat, Message message, const QUrl &file) -> void;
+        auto Receive(const Chat &chat, const wire::Fragment &fragment) -> void;
+        auto ProvideKey(const Chat &chat) -> void;
+
+        auto Cancel(const QString &tag) -> void;
         auto Forget(const std::string &chat) -> void;
         auto Clear() -> void;
 
-    signals:
-        void ProgressChanged();
-        void Completed(QString chat, QString id, bool outgoing, Codec::Message message);
+    Q_SIGNALS:
+        void ProgressChanged(QVariantList operations);
+        void Completed(QString chat, QString id, bool outgoing, Message message);
         void Failed(QString error);
 
     private:
-        using Id = std::pair<std::string, std::string>;
-        using Report = std::function<void(const QString &, double)>;
-        using Task = std::function<Codec::Message(std::stop_token, const Report &)>;
-
         struct Job {
-            Id id;
+            QString chat;
+            QString id;
+            QString peer;
             bool outgoing;
             std::stop_source stop;
+
+            auto Tag() const -> QString;
         };
 
         struct Incoming {
-            api::FragmentAssembler assembler;
-            std::uint64_t order;
+            std::shared_ptr<Job> job;
+            wire::CipherSettings settings;
+            SessionKey key;
+            api::TransferReader reader;
+            api::EncryptedData data;
+            std::chrono::steady_clock::time_point updated;
         };
 
-        auto Start(Id id, bool outgoing, QString stage, Task task) -> void;
-        auto Active(bool outgoing) -> std::shared_ptr<Job> &;
-        auto Progress(bool outgoing, const QString &stage = {}, double value = 0) -> void;
-        auto Stop(std::shared_ptr<Job> &job) -> void;
+        using JobPtr = std::shared_ptr<Job>;
 
-        Resolve resolve_;
+        auto StartNext() -> void;
+        auto Expire() -> void;
+        auto Update(const JobPtr &job, const QString &stage, double value) -> void;
+        auto Report(const JobPtr &job, const QString &stage) -> Crypto::Progress;
+        auto Finish(const JobPtr &job, Message message, QString error) -> void;
+
         QThreadPool workers_;
-        std::shared_ptr<Job> upload_, download_;
-        std::map<Id, Incoming> incoming_;
-        std::uint64_t order_ = 0;
-        QVariantMap upload_progress_, download_progress_;
+        QTimer timer_;
+        JobPtr upload_;
+        JobPtr download_;
+        std::list<Incoming> incoming_;
+        QMap<QString, QVariant> progress_;
     };
 
-}
+} // namespace krypton::client

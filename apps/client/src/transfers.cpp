@@ -1,213 +1,253 @@
 #include <krypton/client/transfers.h>
 
-#include <krypton/api/protocol.h>
+#include <krypton/api/cipher.h>
+#include <krypton/client/files.h>
 #include <krypton/client/gateway.h>
 
 #include <QUuid>
 
 #include <algorithm>
-#include <stdexcept>
+
 
 namespace krypton::client {
 
-    Transfers::Transfers(Resolve resolve) : resolve_(std::move(resolve)) {
+    using namespace std::chrono_literals;
+
+    Transfers::Transfers(QObject *parent) : QObject(parent), workers_(this), timer_(this) {
         workers_.setMaxThreadCount(2);
+        connect(&timer_, &QTimer::timeout, this, &Transfers::Expire);
     }
 
     Transfers::~Transfers() {
         Clear();
-        workers_.waitForDone();
     }
 
-    auto Transfers::Upload() const -> QVariantMap {
-        return upload_progress_;
+    auto Transfers::Job::Tag() const -> QString {
+        return (outgoing ? "out/" : "in/") + chat + "/" + id;
     }
 
-    auto Transfers::Download() const -> QVariantMap {
-        return download_progress_;
-    }
-
-    auto Transfers::Active(bool outgoing) -> std::shared_ptr<Job> & {
-        return outgoing ? upload_ : download_;
-    }
-
-    auto Transfers::Progress(bool outgoing, const QString &stage, double value) -> void {
-        auto &progress = outgoing ? upload_progress_ : download_progress_;
-        progress = stage.isEmpty() ? QVariantMap{} : QVariantMap{{"stage", stage}, {"value", value}};
-        emit ProgressChanged();
-    }
-
-    auto Transfers::Start(Id id, bool outgoing, QString stage, Task task) -> void {
-        auto job = std::make_shared<Job>(Job{std::move(id), outgoing, {}});
-        Active(outgoing) = job;
-        Progress(outgoing, stage);
-
-        workers_.start([this, job, task = std::move(task)] {
-            const auto report = [this, job](const QString &step, double value) {
-                QMetaObject::invokeMethod(this, [this, job, step, value] {
-                    if (Active(job->outgoing) == job && !job->stop.stop_requested()) {
-                        Progress(job->outgoing, step, value);
-                    }
-                }, Qt::QueuedConnection);
+    auto Transfers::Update(const JobPtr &job, const QString &stage, double value) -> void {
+        if (stage.isEmpty()) {
+            progress_.remove(job->Tag());
+        } else {
+            progress_[job->Tag()] = QVariantMap{
+                {"tag", job->Tag()}, {"peer", job->peer}, {"outgoing", job->outgoing},
+                {"stage", stage}, {"value", value}
             };
-            std::optional<Codec::Message> message;
-            QString error;
-            try {
+        }
+
+        Q_EMIT ProgressChanged(progress_.values());
+    }
+
+    auto Transfers::Report(const JobPtr &job, const QString &stage) -> Crypto::Progress {
+        return [this, job, stage] (double value) {
+            QMetaObject::invokeMethod(this, [this, job, stage, value] {
                 if (!job->stop.stop_requested()) {
-                    message = task(job->stop.get_token(), report);
+                    Update(job, stage, value);
                 }
-            } catch (const std::exception &failure) {
-                error = QString::fromUtf8(failure.what());
-            }
-            QMetaObject::invokeMethod(this, [this, job, message = std::move(message), error]() mutable {
-                auto &active = Active(job->outgoing);
-                if (active != job) {
-                    return;
-                }
-                active.reset();
-                Progress(job->outgoing);
-                if (message && (job->outgoing || !job->stop.stop_requested())) {
-                    emit Completed(QString::fromStdString(job->id.first), QString::fromStdString(job->id.second),
-                                   job->outgoing, std::move(*message));
-                } else if (!error.isEmpty() && !job->stop.stop_requested()) {
-                    emit Failed(error);
-                }
-                Resume();
             }, Qt::QueuedConnection);
-        });
+        };
     }
 
-    auto Transfers::Send(std::shared_ptr<Gateway> gateway, std::string chat, Cipher cipher,
-                         Codec::Message message, QUrl file) -> void {
+    auto Transfers::Send(
+        Gateway &gateway,
+        const Chat &chat,
+        Message message,
+        const QUrl &file
+    ) -> void {
         if (upload_) {
-            return;
+            throw std::runtime_error("Дождитесь завершения отправки");
         }
-        const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces).toStdString();
-        const auto encrypting = QStringLiteral("Шифрование");
-        Start({chat, id}, true, encrypting,
-              [gateway = std::move(gateway), chat, id, cipher = std::move(cipher),
-               message = std::move(message), file = std::move(file), encrypting](auto stop, const auto &report) mutable {
-            if (!file.isEmpty()) {
-                message = Codec::Read(file, stop);
+
+        const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        upload_ = std::make_shared<Job>(Job{QString::fromStdString(chat.info.id()), id,
+                                           QString::fromStdString(chat.info.peer_login()), true});
+        Update(upload_, file.isEmpty() ? "Шифрование" : "Чтение файла", 0);
+
+        workers_.start([this, &gateway, job = upload_, settings = chat.info.cipher(), key = chat.Key(),
+                        message = std::move(message), file]() mutable {
+            const auto stop = job->stop.get_token();
+            try {
+                if (!file.isEmpty()) {
+                    message = ReadFileMessage(file, stop);
+                }
+
+                const auto data = Crypto::Encrypt(message, settings, *key, Report(job, "Шифрование"), stop);
+                gateway.Upload(job->chat.toStdString(), job->id.toStdString(), data, Report(job, "Отправка"), stop);
+
+                message.preview = MakePreview(message);
+                Finish(job, std::move(message), {});
+            } catch (const std::exception &error) {
+                Finish(job, {}, QString::fromUtf8(error.what()));
             }
-            const auto packet = Codec::Encrypt(message, cipher.settings, *cipher.key,
-                                               [&](double value) { report(encrypting, value); }, stop);
-            const auto sending = QStringLiteral("Отправка");
-            report(sending, 0);
-            gateway->Upload(chat, id, packet, [&](double value) { report(sending, value); }, stop);
-            return std::move(message);
         });
     }
 
-    auto Transfers::Receive(const wire::CipherFragment &fragment) -> void {
-        const Id id{fragment.chat_id(), fragment.transfer_id()};
-        if (fragment.state() == wire::TRANSFER_ABORTED) {
-            if (incoming_.erase(id) != 0 && incoming_.empty() && !download_) {
-                Progress(false);
+    auto Transfers::Receive(const Chat &chat, const wire::Fragment &fragment) -> void {
+        const auto chat_id = QString::fromStdString(fragment.chat_id());
+        const auto id = QString::fromStdString(fragment.transfer_id());
+        auto entry = std::ranges::find_if(incoming_, [&] (const Incoming &item) {
+            return item.job->chat == chat_id && item.job->id == id;
+        });
+
+        if (fragment.type() == wire::ABORT) {
+            if (entry != incoming_.end()) {
+                Cancel(entry->job->Tag());
             }
             return;
         }
-        auto entry = incoming_.find(id);
+
         if (entry == incoming_.end()) {
-            if (!api::IsFirstCipherFragment(fragment)) {
+            // Остаток отменённой передачи пропускаем, общий поток продолжает работать.
+            if (fragment.index() != 0) {
                 return;
             }
-            const auto cipher = resolve_(id.first);
-            if (!cipher) {
-                return;
+            if (incoming_.size() >= 4) {
+                throw std::runtime_error("Слишком много незавершённых передач");
             }
-            api::FragmentAssembler assembler(fragment, api::ExpectedIvSize(cipher->settings));
-            if (incoming_.size() == 4) {
-                incoming_.erase(std::ranges::min_element(incoming_, {}, [](const auto &item) {
-                    return item.second.order;
-                }));
+
+            auto job = std::make_shared<Job>(Job{chat_id, id, QString::fromStdString(chat.info.peer_login()), false});
+            const auto &settings = chat.info.cipher();
+            incoming_.push_back({job, settings, chat.Key(), api::TransferReader(api::IvSize(settings))});
+            entry = std::prev(incoming_.end());
+            if (!timer_.isActive()) {
+                timer_.start(5s);
             }
-            entry = incoming_.emplace(id, Incoming{std::move(assembler), ++order_}).first;
         }
-        auto &assembler = entry->second.assembler;
-        if (!assembler.Push(fragment)) {
-            incoming_.erase(entry);
-            if (incoming_.empty() && !download_) {
-                Progress(false);
-            }
-            throw std::invalid_argument("Неверный фрагмент сообщения");
+
+        try {
+            entry->reader.Read(fragment, entry->data);
+        } catch (...) {
+            Cancel(entry->job->Tag());
+            throw;
         }
-        entry->second.order = ++order_;
-        if (!download_) {
-            Progress(false, QStringLiteral("Получение"), assembler.Progress());
+
+        entry->updated = std::chrono::steady_clock::now();
+        Update(entry->job, "Получение", entry->reader.Progress());
+
+        if (entry->reader.IsComplete()) {
+            Update(entry->job, entry->key ? "В очереди" : "Ожидание ключа", 1);
+            StartNext();
         }
-        Resume();
     }
 
-    auto Transfers::Resume() -> void {
+    auto Transfers::ProvideKey(const Chat &chat) -> void {
+        for (auto &item : incoming_) {
+            if (item.reader.ChatId() == chat.info.id()) {
+                item.key = chat.Key();
+            }
+        }
+        StartNext();
+    }
+
+    auto Transfers::StartNext() -> void {
         if (download_) {
             return;
         }
-        auto next = incoming_.end();
-        std::optional<Cipher> cipher;
-        for (auto it = incoming_.begin(); it != incoming_.end(); ++it) {
-            if (it->second.assembler.State() == wire::TRANSFER_COMPLETED &&
-                (next == incoming_.end() || it->second.order < next->second.order)) {
-                const auto candidate = resolve_(it->first.first);
-                if (candidate && candidate->key) {
-                    next = it;
-                    cipher = candidate;
-                }
-            }
-        }
-        if (next == incoming_.end()) {
+
+        const auto entry = std::ranges::find_if(incoming_, [] (const Incoming &item) {
+            return item.reader.IsComplete() && item.key;
+        });
+        if (entry == incoming_.end()) {
             return;
         }
-        const auto id = next->first;
-        auto packet = std::move(next->second.assembler).TakePacket();
-        incoming_.erase(next);
-        const auto decrypting = QStringLiteral("Расшифрование");
-        Start(id, false, decrypting,
-              [packet = std::move(packet), cipher = std::move(*cipher), decrypting](auto stop, const auto &report) mutable {
-            return Codec::Decrypt(std::move(packet), cipher.settings, *cipher.key,
-                                  [&](double value) { report(decrypting, value); }, stop);
+
+        auto item = std::move(*entry);
+        incoming_.erase(entry);
+        download_ = item.job;
+        Update(download_, "Расшифрование", 0);
+
+        workers_.start([this, item = std::move(item)]() mutable {
+            try {
+                auto message = Crypto::Decrypt(std::move(item.data), item.settings, *item.key,
+                                               Report(item.job, "Расшифрование"), item.job->stop.get_token());
+                message.preview = MakePreview(message);
+                Finish(item.job, std::move(message), {});
+            } catch (const std::exception &error) {
+                Finish(item.job, {}, QString::fromUtf8(error.what()));
+            }
         });
     }
 
-    auto Transfers::CancelUpload() -> void {
-        if (upload_) {
-            upload_->stop.request_stop();
+    auto Transfers::Finish(const JobPtr &job, Message message, QString error) -> void {
+        QMetaObject::invokeMethod(this, [this, job, message = std::move(message), error]() mutable {
+            auto &active = job->outgoing ? upload_ : download_;
+            if (active != job) {
+                return;
+            }
+
+            active.reset();
+            Update(job, {}, 0);
+            if (error.isEmpty() && (job->outgoing || !job->stop.stop_requested())) {
+                Q_EMIT Completed(job->chat, job->id, job->outgoing, std::move(message));
+            } else if (!job->stop.stop_requested()) {
+                Q_EMIT Failed(error);
+            }
+            StartNext();
+        }, Qt::QueuedConnection);
+    }
+
+    auto Transfers::Cancel(const QString &tag) -> void {
+        for (const auto &job : {upload_, download_}) {
+            if (job && job->Tag() == tag) {
+                job->stop.request_stop();
+                return;
+            }
         }
+
+        incoming_.remove_if([&] (const Incoming &item) { return item.job->Tag() == tag; });
+        progress_.remove(tag);
+        Q_EMIT ProgressChanged(progress_.values());
     }
 
-    auto Transfers::CancelDownload() -> void {
-        incoming_.clear();
-        Stop(download_);
-        Progress(false);
-    }
-
-    auto Transfers::Stop(std::shared_ptr<Job> &job) -> void {
-        if (job) {
-            job->stop.request_stop();
-            job.reset();
+    auto Transfers::Expire() -> void {
+        const auto now = std::chrono::steady_clock::now();
+        const auto expired = incoming_.remove_if([&] (const Incoming &item) {
+            if (now - item.updated < 1min || (item.reader.IsComplete() && item.key)) {
+                return false;
+            }
+            progress_.remove(item.job->Tag());
+            return true;
+        });
+        if (expired) {
+            Q_EMIT ProgressChanged(progress_.values());
+            Q_EMIT Failed("Истекло время ожидания передачи");
+        }
+        if (incoming_.empty()) {
+            timer_.stop();
         }
     }
 
     auto Transfers::Forget(const std::string &chat) -> void {
-        if (upload_ && upload_->id.first == chat) {
-            Stop(upload_);
-            Progress(true);
+        for (const auto &job : {upload_, download_}) {
+            if (job && job->chat == QString::fromStdString(chat)) {
+                job->stop.request_stop();
+            }
         }
-        if (download_ && download_->id.first == chat) {
-            Stop(download_);
-            Progress(false);
-        }
-        std::erase_if(incoming_, [&](const auto &entry) { return entry.first.first == chat; });
-        if (incoming_.empty() && !download_) {
-            Progress(false);
-        }
-        Resume();
+
+        incoming_.remove_if([&] (const Incoming &item) {
+            if (item.reader.ChatId() != chat) {
+                return false;
+            }
+            progress_.remove(item.job->Tag());
+            return true;
+        });
+        Q_EMIT ProgressChanged(progress_.values());
     }
 
     auto Transfers::Clear() -> void {
-        Stop(upload_);
-        CancelDownload();
-        Progress(true);
+        timer_.stop();
+        for (const auto &job : {upload_, download_}) {
+            if (job) {
+                job->stop.request_stop();
+            }
+        }
+        workers_.waitForDone();
+        upload_.reset();
+        download_.reset();
+        incoming_.clear();
+        progress_.clear();
+        Q_EMIT ProgressChanged({});
     }
 
-}
+} // namespace krypton::client

@@ -1,100 +1,92 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
 Dialog {
     id: dialog
-
     required property var client
+    readonly property bool available: client.online && !client.busy
 
-    title: qsTr("Контакты")
+    parent: Overlay.overlay
+    anchors.centerIn: parent
+    width: 500
+    height: Math.min(530, parent.height - 48)
     modal: true
-    width: 460
+    title: qsTr("Контакты")
     standardButtons: Dialog.Close
 
-    ColumnLayout {
-        width: parent.width
-        spacing: 10
+    function invite() {
+        if (add.enabled) {
+            client.invite(login.text)
+            login.clear()
+        }
+    }
 
+    contentItem: ColumnLayout {
+        spacing: 12
         RowLayout {
-            Layout.fillWidth: true
             TextField {
+                padding: 8
                 id: login
                 Layout.fillWidth: true
                 placeholderText: qsTr("Логин пользователя")
                 onAccepted: dialog.invite()
             }
-            Button {
+            PrimaryButton {
+                id: add
                 text: qsTr("Пригласить")
-                enabled: !dialog.client.busy && login.text.trim().length > 0
+                enabled: dialog.available && login.text.trim().length > 0
                 onClicked: dialog.invite()
             }
         }
 
-        Label {
-            text: qsTr("Входящие приглашения")
-            font.bold: true
-        }
-        ListView {
+        TabBar {
+            id: tabs
             Layout.fillWidth: true
-            Layout.preferredHeight: 110
+            TabButton { text: qsTr("Контакты (%1)").arg(dialog.client.contacts.length) }
+            TabButton { text: qsTr("Заявки (%1)").arg(dialog.client.invites.length) }
+        }
+
+        ListView {
+            id: people
+            readonly property bool requests: tabs.currentIndex === 1
+            Layout.fillWidth: true
+            Layout.fillHeight: true
             clip: true
-            model: dialog.client.invites
+            model: requests ? dialog.client.invites : dialog.client.contacts
             ScrollBar.vertical: ScrollBar {}
+
             delegate: RowLayout {
+                id: person
                 required property var modelData
-                width: ListView.view.width
-                Label {
-                    Layout.fillWidth: true
-                    text: modelData.login
-                    textFormat: Text.PlainText
-                    elide: Text.ElideRight
-                }
+                width: people.width
+
+                Label { Layout.fillWidth: true; text: person.modelData.login; elide: Text.ElideRight }
                 Button {
+                    visible: people.requests
+                    enabled: dialog.available
                     text: qsTr("Принять")
-                    enabled: !dialog.client.busy
-                    onClicked: dialog.client.respond(modelData.id, true)
+                    onClicked: dialog.client.respond(person.modelData.id, true)
                 }
-                Button {
-                    text: qsTr("Отклонить")
-                    enabled: !dialog.client.busy
-                    onClicked: dialog.client.respond(modelData.id, false)
-                }
-            }
-        }
-
-        Label {
-            text: qsTr("Список контактов")
-            font.bold: true
-        }
-        ListView {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 152
-            clip: true
-            model: dialog.client.contacts
-            ScrollBar.vertical: ScrollBar {}
-            delegate: RowLayout {
-                required property var modelData
-                width: ListView.view.width
-                Label {
-                    Layout.fillWidth: true
-                    text: modelData.login
-                    textFormat: Text.PlainText
-                    elide: Text.ElideRight
-                }
-                Button {
-                    text: qsTr("Удалить")
-                    enabled: !dialog.client.busy
-                    onClicked: dialog.client.deleteContact(modelData.id)
+                ToolButton {
+                    enabled: dialog.available
+                    text: people.requests ? qsTr("Отклонить") : qsTr("Удалить")
+                    onClicked: {
+                        if (people.requests)
+                            dialog.client.respond(person.modelData.id, false)
+                        else
+                            dialog.client.deleteContact(person.modelData.id)
+                    }
                 }
             }
-        }
-    }
-
-    function invite() {
-        if (!client.busy && login.text.trim()) {
-            client.invite(login.text)
-            login.clear()
+            Label {
+                anchors.centerIn: parent
+                visible: !people.count
+                color: palette.placeholderText
+                text: people.requests ? qsTr("Нет новых заявок") : qsTr("Отправьте приглашение по логину")
+            }
         }
     }
 }

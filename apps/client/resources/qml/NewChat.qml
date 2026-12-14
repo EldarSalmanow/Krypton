@@ -4,58 +4,46 @@ import QtQuick.Layouts
 
 Dialog {
     id: dialog
-
     required property var client
 
-    title: qsTr("Новый чат")
+    parent: Overlay.overlay
+    anchors.centerIn: parent
+    width: 430
     modal: true
-    width: 390
+    title: qsTr("Новый секретный чат")
     standardButtons: Dialog.Ok | Dialog.Cancel
+
     onAccepted: {
         if (contact.currentIndex >= 0 && !client.busy)
             client.createChat(contact.currentValue, algorithm.currentValue, mode.currentValue, paddingBox.currentValue)
     }
 
+    component Option: ComboBox {
+        Layout.fillWidth: true
+        textRole: "label"
+        valueRole: "value"
+    }
+
     GridLayout {
-        width: parent.width
         columns: 2
-        columnSpacing: 14
-        rowSpacing: 10
+        columnSpacing: 18
+        rowSpacing: 12
 
         Label { text: qsTr("Собеседник") }
-        ComboBox {
+        Option {
             id: contact
-            Layout.fillWidth: true
             model: dialog.client.contacts
             textRole: "login"
             valueRole: "id"
         }
 
         Label { text: qsTr("Алгоритм") }
-        ComboBox {
-            id: algorithm
-            Layout.fillWidth: true
-            model: dialog.client.algorithms
-            textRole: "label"
-            valueRole: "value"
-        }
+        Option { id: algorithm; model: dialog.client.algorithms }
 
         Label { text: qsTr("Режим") }
-        ComboBox {
-            id: mode
-            Layout.fillWidth: true
-            model: dialog.client.modes
-            textRole: "label"
-            valueRole: "value"
-        }
+        Option { id: mode; model: dialog.client.modes }
 
         Label { text: qsTr("Набивка") }
-        ComboBox {
-            id: paddingBox
-            Layout.fillWidth: true
-            model: dialog.client.paddings
-            textRole: "label"
-            valueRole: "value"
-        }
+        Option { id: paddingBox; model: dialog.client.paddings }
     }
 }

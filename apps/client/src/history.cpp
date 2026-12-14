@@ -1,4 +1,4 @@
-#include <krypton/client/storage.h>
+#include <krypton/client/history.h>
 
 #include <QDir>
 #include <QSaveFile>
@@ -7,11 +7,13 @@
 #include <QStandardPaths>
 #include <QUuid>
 
+#include <limits>
 #include <stdexcept>
 
 namespace krypton::client {
 
     namespace {
+
         auto Execute(QSqlQuery &query) -> void {
             if (!query.exec()) {
                 throw std::runtime_error(query.lastError().text().toStdString());
@@ -21,7 +23,7 @@ namespace krypton::client {
         auto Row(const QSqlQuery &query) -> QVariantMap {
             const auto preview = query.value(4).toByteArray();
             return {
-                {"id", query.value(0)}, {"outgoing", query.value(1).toBool()}, {"name", query.value(2)},
+                {"row", query.value(0)}, {"outgoing", query.value(1).toBool()}, {"name", query.value(2)},
                 {"text", QString::fromUtf8(query.value(3).toByteArray())},
                 {"preview", preview.isEmpty() ? QString{} : QString::fromLatin1("data:image/png;base64," + preview.toBase64())},
                 {"time", query.value(5).toString().mid(11, 5)}
@@ -29,38 +31,35 @@ namespace krypton::client {
         }
     }
 
-    Storage::Storage() {
-        worker_.setMaxThreadCount(1);
-        worker_.setExpiryTimeout(-1);
-    }
-
-    Storage::~Storage() {
-        worker_.start([this] {
-            const auto name = database_.connectionName();
-            database_ = {};
-            if (!name.isEmpty()) {
-                QSqlDatabase::removeDatabase(name);
-            }
-        });
-        worker_.waitForDone();
-    }
-
-    auto Storage::Worker() -> QThreadPool & {
-        return worker_;
-    }
-
-    auto Storage::Open() -> void {
-        if (database_.isOpen()) {
-            return;
+    History::History(QString directory) : directory_(std::move(directory)) {
+        if (directory_.isEmpty()) {
+            directory_ = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
         }
-        if (!database_.isValid()) {
-            const auto path = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-            if (!QDir{}.mkpath(path)) {
-                throw std::runtime_error("Не удалось создать папку истории");
-            }
-            database_ = QSqlDatabase::addDatabase("QSQLITE", QUuid::createUuid().toString());
-            database_.setDatabaseName(path + "/messages.sqlite");
+    }
+
+    History::~History() {
+        Close();
+    }
+
+    auto History::Close() -> void {
+        const auto name = database_.connectionName();
+        database_ = {};
+        owner_.clear();
+
+        if (!name.isEmpty()) {
+            QSqlDatabase::removeDatabase(name);
         }
+    }
+
+    auto History::Open(const QString &owner) -> void {
+        Close();
+        owner_ = owner;
+        if (!QDir{}.mkpath(directory_)) {
+            throw std::runtime_error("Не удалось создать папку истории");
+        }
+
+        database_ = QSqlDatabase::addDatabase("QSQLITE", QUuid::createUuid().toString());
+        database_.setDatabaseName(directory_ + "/messages.sqlite");
         if (!database_.open()) {
             throw std::runtime_error(database_.lastError().text().toStdString());
         }
@@ -78,50 +77,57 @@ namespace krypton::client {
         }
     }
 
-    auto Storage::Load(const QString &owner, const QString &chat) -> QVariantList {
-        Open();
+    auto History::Load(const QString &chat, qint64 before) -> Page {
+        constexpr int PAGE_SIZE = 50;
         QSqlQuery query(database_);
         query.prepare(R"sql(
-            SELECT id, outgoing, name, CASE WHEN name = '' THEN data END, preview, created
-            FROM messages WHERE owner = ? AND chat = ? ORDER BY rowid
+            SELECT rowid, outgoing, name, CASE WHEN name = '' THEN data END, preview, created
+            FROM messages WHERE owner = ? AND chat = ? AND rowid < ?
+            ORDER BY rowid DESC LIMIT ?
         )sql");
-        query.addBindValue(owner);
+        query.addBindValue(owner_);
         query.addBindValue(chat);
+        query.addBindValue(before > 0 ? before : std::numeric_limits<qint64>::max());
+        query.addBindValue(PAGE_SIZE + 1);
         Execute(query);
-        QVariantList rows;
-        while (query.next()) {
-            rows.append(Row(query));
+
+        Page page;
+        while (page.rows.size() < PAGE_SIZE && query.next()) {
+            page.rows.prepend(Row(query));
         }
-        return rows;
+        page.has_more = page.rows.size() == PAGE_SIZE && query.next();
+        return page;
     }
 
-    auto Storage::Save(const QString &owner, const QString &chat, const QString &id, bool outgoing,
-                       const Codec::Message &message) -> QVariantMap {
-        Open();
+    auto History::Save(
+        const QString &chat,
+        const QString &id,
+        bool outgoing,
+        const Message &message
+    ) -> QVariantMap {
         QSqlQuery query(database_);
         query.prepare(R"sql(
             INSERT OR IGNORE INTO messages (owner, chat, id, outgoing, name, data, preview)
             VALUES (?, ?, ?, ?, ?, ?, ?)
-            RETURNING id, outgoing, name, CASE WHEN name = '' THEN data END, preview, created
+            RETURNING rowid, outgoing, name, CASE WHEN name = '' THEN data END, preview, created
         )sql");
-        query.addBindValue(owner);
+        query.addBindValue(owner_);
         query.addBindValue(chat);
         query.addBindValue(id);
         query.addBindValue(outgoing);
         query.addBindValue(message.name.isEmpty() ? QStringLiteral("") : message.name);
         query.addBindValue(message.data.isEmpty() ? QByteArray("") : message.data);
-        query.addBindValue(Codec::Preview(message));
+        query.addBindValue(message.preview);
         Execute(query);
         return query.next() ? Row(query) : QVariantMap{};
     }
 
-    auto Storage::Export(const QString &owner, const QString &chat, const QString &id, const QUrl &file) -> void {
-        Open();
+    auto History::Export(const QString &chat, qint64 row, const QUrl &file) -> void {
         QSqlQuery query(database_);
-        query.prepare("SELECT data FROM messages WHERE owner = ? AND chat = ? AND id = ? AND name <> ''");
-        query.addBindValue(owner);
+        query.prepare("SELECT data FROM messages WHERE owner = ? AND chat = ? AND rowid = ? AND name <> ''");
+        query.addBindValue(owner_);
         query.addBindValue(chat);
-        query.addBindValue(id);
+        query.addBindValue(row);
         Execute(query);
         if (!query.next()) {
             throw std::runtime_error("Вложение отсутствует в истории");
@@ -133,4 +139,4 @@ namespace krypton::client {
         }
     }
 
-}
+} // namespace krypton::client

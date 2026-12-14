@@ -3,19 +3,19 @@ import QtQuick.Controls
 
 Item {
     id: message
-
     required property var dataRow
-    signal exportRequested(string id, string name)
+    readonly property real maxWidth: Math.max(80, width * 0.8 - 32)
+    signal exportRequested(var row, string name)
 
     implicitHeight: bubble.height
 
     Rectangle {
         id: bubble
-        width: Math.min(message.width * 0.78, Math.max(100, content.implicitWidth + 24))
-        height: content.implicitHeight + 20
-        x: message.dataRow.outgoing ? message.width - width - 10 : 0
-        color: message.dataRow.outgoing ? "#244744" : "#222d40"
-        radius: 10
+        x: message.dataRow.outgoing ? message.width - width - 12 : 0
+        width: content.width + 24
+        height: content.height + 20
+        radius: 12
+        color: message.dataRow.outgoing ? "#20453f" : palette.alternateBase
 
         Column {
             id: content
@@ -24,32 +24,32 @@ Item {
             spacing: 6
 
             Label {
-                width: Math.min(implicitWidth, Math.max(76, message.width * 0.78 - 24))
                 visible: !message.dataRow.name
+                width: Math.min(implicitWidth, message.maxWidth)
                 text: message.dataRow.text
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
             }
 
             Image {
-                visible: !!message.dataRow.preview
+                objectName: "attachmentPreview"
                 source: message.dataRow.preview
-                width: Math.min(implicitWidth, Math.max(76, message.width * 0.78 - 24), 320)
-                height: visible && implicitWidth > 0 ? width * implicitHeight / implicitWidth : 0
+                visible: !!message.dataRow.preview
+                width: Math.min(implicitWidth, message.maxWidth)
+                height: implicitWidth ? width * implicitHeight / implicitWidth : 0
                 fillMode: Image.PreserveAspectFit
-                asynchronous: true
             }
 
             Button {
                 visible: !!message.dataRow.name
-                width: Math.min(implicitWidth, Math.max(76, message.width * 0.78 - 24))
+                width: Math.min(implicitWidth, message.maxWidth)
                 text: message.dataRow.name
-                onClicked: message.exportRequested(message.dataRow.id, message.dataRow.name)
+                onClicked: message.exportRequested(message.dataRow.row, message.dataRow.name)
             }
 
             Label {
                 text: message.dataRow.time
-                color: "#c4cdda"
+                color: palette.placeholderText
                 font.pixelSize: 11
             }
         }

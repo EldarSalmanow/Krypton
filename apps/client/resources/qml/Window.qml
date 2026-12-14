@@ -1,76 +1,55 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
 ApplicationWindow {
     id: window
-
     required property var client
 
+    title: "Krypton"
     width: 1080
     height: 720
-    minimumWidth: 730
-    minimumHeight: 520
+    minimumWidth: 790
+    minimumHeight: 550
     visible: true
-    title: "Krypton"
     color: palette.window
+    font.pixelSize: 15
 
-    palette.window: "#131822"
-    palette.base: "#1b2230"
-    palette.alternateBase: "#222c3d"
-    palette.button: "#253145"
-    palette.buttonText: "#edf1f8"
-    palette.text: "#edf1f8"
-    palette.windowText: "#edf1f8"
-    palette.highlight: "#83e1c3"
-    palette.highlightedText: "#13251f"
-    palette.placeholderText: "#a6afbe"
+    palette.window: "#10151f"
+    palette.base: "#181f2d"
+    palette.alternateBase: "#212b3b"
+    palette.button: "#273347"
+    palette.buttonText: "#edf3fc"
+    palette.text: "#edf3fc"
+    palette.windowText: "#edf3fc"
+    palette.highlight: "#77e1c3"
+    palette.highlightedText: "#0e302b"
+    palette.placeholderText: "#96a7bf"
+    palette.mid: "#354257"
 
-    ColumnLayout {
+    Loader {
         anchors.fill: parent
-        spacing: 0
+        sourceComponent: window.client.login ? workspace : login
+    }
 
-        Loader {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            sourceComponent: window.client.login ? workspace : login
-        }
+    Component { id: login; Login { client: window.client } }
+    Component { id: workspace; Workspace { client: window.client } }
 
-        Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: visible ? errorRow.implicitHeight + 12 : 0
-            color: "#482c38"
-            visible: window.client.error.length > 0
-
-            RowLayout {
-                id: errorRow
-                anchors.fill: parent
-                anchors.leftMargin: 16
-                anchors.rightMargin: 8
-
-                Label {
-                    Layout.fillWidth: true
-                    text: window.client.error
-                    textFormat: Text.PlainText
-                    elide: Text.ElideRight
-                }
-                ToolButton {
-                    text: qsTr("Закрыть")
-                    onClicked: window.client.clearError()
-                }
+    footer: ToolBar {
+        visible: window.client.error.length > 0
+        background: Rectangle { color: "#532c39" }
+        RowLayout {
+            anchors.fill: parent
+            Label {
+                Layout.fillWidth: true
+                Layout.leftMargin: 16
+                text: window.client.error
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
             }
+            ToolButton { text: qsTr("Закрыть"); onClicked: window.client.clearError() }
         }
     }
-
-    Component {
-        id: login
-        Login { client: window.client }
-    }
-
-    Component {
-        id: workspace
-        Workspace { client: window.client }
-    }
-
-    onClosing: window.client.logout()
 }

@@ -4,94 +4,87 @@ import QtQuick.Layouts
 
 Item {
     id: page
-
     required property var client
+    property bool registration: false
 
-    Pane {
+    function submit() {
+        if (submitButton.enabled)
+            client.authenticate(address.text, login.text, password.text, registration)
+    }
+
+    Rectangle {
+        width: 406
+        height: form.implicitHeight + 64
         anchors.centerIn: parent
-        width: Math.min(parent.width - 40, 378)
-        padding: 28
-
-        background: Rectangle {
-            color: "#1b2230"
-            border.color: "#303e55"
-            radius: 16
-        }
+        radius: 20
+        color: palette.base
+        border.color: palette.mid
 
         ColumnLayout {
-            width: parent.width
+            id: form
+            anchors.fill: parent
+            anchors.margins: 32
             spacing: 12
 
             Label {
                 text: "Krypton"
-                font.pixelSize: 32
+                color: palette.highlight
                 font.bold: true
-                color: "#a5efd9"
+                font.pixelSize: 32
             }
             Label {
-                text: qsTr("Вход в аккаунт")
-                font.pixelSize: 17
-                Layout.bottomMargin: 6
+                Layout.bottomMargin: 10
+                text: page.registration ? qsTr("Создание аккаунта") : qsTr("Вход в защищённые чаты")
+                color: palette.placeholderText
             }
-            Label { text: qsTr("Адрес сервера") }
+
+            Label { text: qsTr("Сервер") }
             TextField {
+                padding: 8
                 id: address
                 Layout.fillWidth: true
                 text: "127.0.0.1:50051"
-                selectByMouse: true
-                enabled: !page.client.busy
+                onAccepted: login.forceActiveFocus()
             }
 
             Label { text: qsTr("Логин") }
             TextField {
+                padding: 8
                 id: login
                 Layout.fillWidth: true
-                placeholderText: qsTr("Логин")
-                selectByMouse: true
-                enabled: !page.client.busy
+                placeholderText: qsTr("От 3 до 32 символов")
+                maximumLength: 32
                 Component.onCompleted: forceActiveFocus()
                 onAccepted: password.forceActiveFocus()
             }
 
             Label { text: qsTr("Пароль") }
             TextField {
+                padding: 8
                 id: password
                 Layout.fillWidth: true
-                placeholderText: qsTr("Пароль")
                 echoMode: TextInput.Password
-                enabled: !page.client.busy
-                onAccepted: page.authenticate(false)
+                onAccepted: page.submit()
             }
 
-            RowLayout {
+            PrimaryButton {
+                id: submitButton
                 Layout.fillWidth: true
-                Layout.topMargin: 10
-
-                Button {
-                    id: signIn
-                    Layout.fillWidth: true
-                    text: qsTr("Войти")
-                    highlighted: true
-                    enabled: !page.client.busy && login.text.length > 0 && password.text.length > 0
-                    onClicked: page.authenticate(false)
-                }
-                Button {
-                    Layout.fillWidth: true
-                    text: qsTr("Регистрация")
-                    enabled: signIn.enabled
-                    onClicked: page.authenticate(true)
-                }
-                BusyIndicator {
-                    running: page.client.busy
-                    visible: running
-                    Layout.preferredWidth: 26
-                    Layout.preferredHeight: 26
+                Layout.topMargin: 8
+                enabled: !page.client.busy && address.text.trim() && login.text.trim() && password.length > 0
+                text: page.client.busy ? qsTr("Подключение…")
+                       : page.registration ? qsTr("Зарегистрироваться") : qsTr("Войти")
+                onClicked: page.submit()
+            }
+            ToolButton {
+                Layout.alignment: Qt.AlignHCenter
+                enabled: !page.client.busy
+                text: page.registration ? qsTr("Уже есть аккаунт? Войти") : qsTr("Создать аккаунт")
+                onClicked: {
+                    page.client.clearError()
+                    page.registration = !page.registration
                 }
             }
         }
-    }
-
-    function authenticate(registration) {
-        client.authenticate(address.text, login.text, password.text, registration)
     }
 }

@@ -1,157 +1,145 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-Item {
+RowLayout {
     id: page
-
     required property var client
+    spacing: 0
 
-    Contacts {
-        id: contacts
-        client: page.client
-        anchors.centerIn: parent
-    }
+    Contacts { id: contacts; client: page.client }
+    NewChat { id: newChat; client: page.client }
 
-    NewChat {
-        id: newChat
-        client: page.client
-        anchors.centerIn: parent
-    }
+    Rectangle {
+        Layout.preferredWidth: 262
+        Layout.fillHeight: true
+        color: palette.base
 
-    ColumnLayout {
-        anchors.fill: parent
-        spacing: 0
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 16
+            spacing: 12
 
-        Rectangle {
-            color: "#1b2230"
-            Layout.fillWidth: true
-            implicitHeight: 60
+            Label {
+                text: "Krypton"
+                color: palette.highlight
+                font.bold: true
+                font.pixelSize: 25
+            }
 
             RowLayout {
-                anchors.fill: parent
-                anchors.margins: 12
-                spacing: 12
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Чаты")
+                    font.bold: true
+                }
+                PrimaryButton {
+                    text: qsTr("+ Новый чат")
+                    enabled: page.client.online && !page.client.busy && page.client.contacts.length > 0
+                    onClicked: newChat.open()
+                }
+            }
+
+            ListView {
+                id: rooms
+                Layout.fillHeight: true
+                Layout.fillWidth: true
+                clip: true
+                spacing: 4
+                model: page.client.chats
+                ScrollBar.vertical: ScrollBar {}
+
+                delegate: ItemDelegate {
+                    id: row
+                    required property var modelData
+                    width: rooms.width
+                    highlighted: page.client.room.id === modelData.id
+                    onClicked: page.client.selectChat(modelData.id)
+
+                    background: Rectangle {
+                        radius: 10
+                        color: row.highlighted ? "#28433f" : row.hovered ? palette.alternateBase : "transparent"
+                    }
+                    contentItem: Column {
+                        spacing: 5
+                        Label {
+                            width: parent.width
+                            text: row.modelData.peer
+                            font.bold: true
+                            elide: Text.ElideRight
+                            color: row.modelData.ready ? palette.highlight : palette.text
+                        }
+                        Label {
+                            width: parent.width
+                            text: row.modelData.cipher
+                            color: palette.placeholderText
+                            font.pixelSize: 12
+                            elide: Text.ElideRight
+                        }
+                    }
+                }
 
                 Label {
-                    text: "Krypton"
-                    font.pixelSize: 21
-                    font.bold: true
-                    color: "#a5efd9"
+                    anchors.centerIn: parent
+                    visible: rooms.count === 0
+                    color: palette.placeholderText
+                    text: qsTr("Чатов пока нет")
                 }
-                Item { Layout.fillWidth: true }
+            }
+
+            Button {
+                Layout.fillWidth: true
+                text: page.client.invites.length ? qsTr("Контакты  ·  %1").arg(page.client.invites.length) : qsTr("Контакты")
+                onClicked: contacts.open()
+            }
+
+            Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: palette.mid }
+            RowLayout {
+                Rectangle {
+                    implicitWidth: 9; implicitHeight: 9; radius: 5
+                    color: page.client.online ? palette.highlight : "#efa886"
+                }
                 Label {
+                    Layout.fillWidth: true
                     text: page.client.login
-                    textFormat: Text.PlainText
-                    font.bold: true
+                    elide: Text.ElideRight
                 }
-                Label {
-                    text: page.client.online ? qsTr("В сети") : qsTr("Нет потока событий")
-                    color: page.client.online ? "#a5efd9" : "#f0af9e"
-                }
-                Button {
-                    visible: !page.client.online
-                    text: qsTr("Переподключить")
-                    onClicked: page.client.reconnect()
-                }
-                Button {
+                ToolButton {
                     text: qsTr("Выйти")
+                    enabled: !page.client.busy
                     onClicked: page.client.logout()
                 }
             }
+            Button {
+                Layout.fillWidth: true
+                visible: !page.client.online
+                enabled: !page.client.busy
+                text: qsTr("Переподключиться")
+                onClicked: page.client.reconnect()
+            }
         }
+    }
 
-        RowLayout {
+    ColumnLayout {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        Layout.margins: 20
+        spacing: 12
+
+        Conversation {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 0
-
-            Rectangle {
-                color: "#171e2a"
-                Layout.preferredWidth: 262
-                Layout.fillHeight: true
-
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: 14
-                    spacing: 10
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Label {
-                            text: qsTr("Чаты")
-                            font.pixelSize: 20
-                            font.bold: true
-                            Layout.fillWidth: true
-                        }
-                        Button {
-                            text: qsTr("Новый")
-                            highlighted: true
-                            enabled: !page.client.busy && page.client.contacts.length > 0
-                            onClicked: newChat.open()
-                        }
-                    }
-
-                    ListView {
-                        id: chats
-                        Layout.fillHeight: true
-                        Layout.fillWidth: true
-                        clip: true
-                        spacing: 4
-                        model: page.client.chats
-                        ScrollBar.vertical: ScrollBar {}
-
-                        delegate: ItemDelegate {
-                            id: chatRow
-                            required property var modelData
-                            width: chats.width
-                            highlighted: page.client.selected === chatRow.modelData.id
-                            onClicked: page.client.selectChat(chatRow.modelData.id)
-
-                            contentItem: Column {
-                                spacing: 4
-                                Label {
-                                    width: parent.width
-                                    text: chatRow.modelData.peer
-                                    color: chatRow.highlighted ? "#142720" : "#edf1f8"
-                                    textFormat: Text.PlainText
-                                    font.bold: true
-                                    elide: Text.ElideRight
-                                }
-                                Label {
-                                    width: parent.width
-                                    text: chatRow.modelData.cipher
-                                    font.pixelSize: 11
-                                    color: chatRow.highlighted ? "#234438" : "#b9c4d7"
-                                    elide: Text.ElideRight
-                                }
-                            }
-                        }
-
-                        Label {
-                            anchors.centerIn: parent
-                            visible: chats.count === 0
-                            text: qsTr("Чатов пока нет")
-                            color: "#b9c4d7"
-                        }
-                    }
-
-                    Button {
-                        Layout.fillWidth: true
-                        text: page.client.invites.length
-                              ? qsTr("Контакты · %1 заявки").arg(page.client.invites.length)
-                              : qsTr("Контакты")
-                        onClicked: contacts.open()
-                    }
-                }
-            }
-
-            Rectangle { color: "#283347"; Layout.preferredWidth: 1; Layout.fillHeight: true }
-
-            Conversation {
+            client: page.client
+        }
+        Repeater {
+            model: page.client.operations.length
+            delegate: TransferProgress {
+                required property int index
                 Layout.fillWidth: true
-                Layout.fillHeight: true
-                client: page.client
+                operation: page.client.operations[index] ?? {}
+                onCancelled: page.client.cancel(operation.tag)
             }
         }
     }
