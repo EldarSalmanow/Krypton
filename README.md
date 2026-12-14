@@ -10,7 +10,6 @@ Course work on the course "Cryptography Basics" of Moscow Aviation Institute (MA
 # TODO
 
 ### DevOps
-- [] create simple scripts for running client & server (add Makefile?)
 - [] add clang format
 - [] add clang tidy
 - [] setup CI pipeline
