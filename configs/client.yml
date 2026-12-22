@@ -1,0 +1,16 @@
+network:
+  address: "127.0.0.1:50051"
+  request_timeout_seconds: 8
+  upload_timeout_seconds: 300
+
+history:
+  page_size: 50
+
+transfers:
+  max_incoming: 4
+  timeout_seconds: 60
+
+logging:
+  level: info
+  console: true
+  file: false

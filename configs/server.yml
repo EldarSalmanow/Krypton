@@ -20,3 +20,8 @@ network:
 
 security:
   token_ttl_minutes: 120
+
+logging:
+  level: info
+  console: true
+  file: false

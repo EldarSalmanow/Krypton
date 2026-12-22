@@ -8,6 +8,7 @@ libsodium/1.0.22
 rabbitmq-c/0.17.0
 spdlog/1.17.0
 taywee-args/6.4.6
+tl-expected/20190710
 yaml-cpp/0.9.0
 
 [options]
